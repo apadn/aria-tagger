@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.log
+.shots/
+.testfmt/
+data/settings.json
+data/demo/
+music/*
+!music/.gitkeep
+.dockertest*/

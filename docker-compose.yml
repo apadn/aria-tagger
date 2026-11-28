@@ -1,0 +1,23 @@
+services:
+  aria:
+    image: xdxy/aria-tagger:latest
+    build:
+      context: .
+      platforms:
+        - linux/amd64
+    container_name: aria-tagger
+    ports:
+      - "8008:8008"
+    volumes:
+      # 设置、任务缓存
+      - ./data:/data
+      # 你的音乐目录（容器内挂到 /music，启动时会自动加进左侧列表）
+      - ./music:/music
+    environment:
+      TZ: Asia/Shanghai
+      # 首次启动生成 15 首演示曲库，不需要就改成 "0"
+      ARIA_SEED_DEMO: "1"
+    extra_hosts:
+      # 让容器能访问宿主机上的 llama.cpp / Ollama
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aria · 音乐刮削器</title>
+<link rel="stylesheet" href="/static/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230071e3'/%3E%3Cg stroke='white' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M10 20v-9M16 23V11M22 19v-7'/%3E%3C/g%3E%3C/svg%3E" />
+</head>
+<body>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7.6A2 2 0 0 1 5 5.6h3.4l1.9 2H19a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+  </symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+    <circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="2.2"/>
+  </symbol>
+  <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 18V6.4l10-2v11.2"/><circle cx="6.4" cy="18" r="2.6"/><circle cx="16.4" cy="15.6" r="2.6"/>
+  </symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M12 3.2l1.7 4.9 4.9 1.7-4.9 1.7L12 16.4l-1.7-4.8L5.4 9.8l4.9-1.7z"/>
+    <path d="M18.4 15.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>
+  </symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 20l9.2-9.2"/><path d="M15.4 3.4l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/>
+    <path d="M19.4 13.2l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 6.5L9.4 17.2 4 11.8"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+    <circle cx="11" cy="11" r="6.3"/><path d="M15.8 15.8L20 20"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+    <path d="M12 5.4v13.2M5.4 12h13.2"/>
+  </symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M19.4 14.2a1.6 1.6 0 0 0 .3 1.8l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3.5a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3.5a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2a1.9 1.9 0 1 1 0 3.8h-.2a1.6 1.6 0 0 0-1.5 1z"/>
+  </symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+    <path d="M6.4 6.4l11.2 11.2M17.6 6.4L6.4 17.6"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.4v5.2h-5.2"/>
+  </symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.5 6l6 6-6 6"/>
+  </symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.5 12h15M13.5 5.5l6.5 6.5-6.5 6.5"/>
+  </symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4 17l4.5-4.2 3.4 3 3-2.6L20 17.5"/>
+  </symbol>
+  <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+    <path d="M5 6.5h14M5 12h9M5 17.5h11"/>
+  </symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4.5l8.2 14.2H3.8z"/><path d="M12 10v3.6"/><circle cx="12" cy="16.4" r="0.9" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 4.5h10.5L19.5 8.5V19a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/>
+    <path d="M8 4.5v5h6.5v-5M8 20v-5.5h8V20"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round">
+          <path d="M6.5 15.5v-7M12 19V5M17.5 14V9.5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Aria</div>
+        <div class="brand-sub">音乐刮削器</div>
+      </div>
+    </div>
+
+    <div class="side-scroll">
+      <div class="side-label">
+        <span>音乐目录</span>
+        <button id="btnAddRoot" title="添加目录"><svg width="13" height="13"><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="roots"></div>
+
+      <div class="side-label" style="margin-top:20px"><span>刮削</span></div>
+      <button class="side-action" id="actAll">
+        <svg><use href="#i-wand"/></svg><span>自动刮削全部</span>
+      </button>
+      <button class="side-action" id="actUntagged">
+        <svg><use href="#i-spark"/></svg><span>只处理未标记</span>
+      </button>
+      <button class="side-action" id="actSettings">
+        <svg><use href="#i-gear"/></svg><span>刮削设置</span>
+      </button>
+    </div>
+
+    <div class="ai-card" id="openAi">
+      <div class="row">
+        <svg><use href="#i-spark"/></svg>
+        <span>AI 助手</span>
+        <span style="margin-left:auto"><span class="kbd">⌘K</span></span>
+      </div>
+      <div class="hint">用一句话完成刮削，例如「把没刮削的都处理掉」</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <div class="crumb">
+        <svg class="folder-ic"><use href="#i-folder"/></svg>
+        <span class="title" id="dirName">未选择目录</span>
+        <span class="path" id="dirPath"></span>
+      </div>
+      <div class="spacer"></div>
+      <div class="segmented" id="filters">
+        <button data-filter="all" class="on">全部 <span class="num" id="nAll">0</span></button>
+        <button data-filter="raw">未标记 <span class="num" id="nRaw">0</span></button>
+        <button data-filter="tagged">已标记 <span class="num" id="nTagged">0</span></button>
+      </div>
+      <div class="search">
+        <svg><use href="#i-search"/></svg>
+        <input id="q" placeholder="搜索文件、标题、艺术家" autocomplete="off" spellcheck="false" />
+      </div>
+      <button class="btn icon" id="btnRefresh" title="重新扫描"><svg><use href="#i-refresh"/></svg></button>
+      <button class="btn primary" id="btnAuto"><svg><use href="#i-wand"/></svg>自动刮削</button>
+      <button class="btn icon ghost" id="btnSettings" title="设置"><svg><use href="#i-gear"/></svg></button>
+    </div>
+
+    <div class="workspace">
+      <section class="list-pane">
+        <div class="table-wrap" id="tableWrap">
+          <table class="rows">
+            <thead>
+              <tr>
+                <th style="width:6%">封面</th>
+                <th>文件</th>
+                <th style="width:15%">标题</th>
+                <th style="width:12%">艺术家</th>
+                <th style="width:13%">专辑</th>
+                <th style="width:7%">年份</th>
+                <th style="width:6%">时长</th>
+                <th style="width:10%">状态</th>
+                <th style="width:6%"></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div id="listEmpty"></div>
+        </div>
+      </section>
+      <aside class="inspector empty" id="inspector"></aside>
+    </div>
+  </main>
+</div>
+
+<div class="jobbar" id="jobbar">
+  <div class="head">
+    <span class="dot"></span>
+    <span id="jobTitle">正在刮削…</span>
+    <span class="count" id="jobCount">0 / 0</span>
+  </div>
+  <div class="track-line"><i id="jobBar" style="width:0%"></i></div>
+  <div class="stats">
+    <span>已写入 <b id="jobMatched">0</b></span>
+    <span>含歌词 <b id="jobLyrics">0</b></span>
+    <span>待确认 <b id="jobReview">0</b></span>
+    <span>失败 <b id="jobFailed">0</b></span>
+    <span class="foot" style="margin-left:auto">
+      <button class="mini-btn" id="jobClose"><svg><use href="#i-close"/></svg></button>
+    </span>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<div class="sheet" id="settings">
+  <div class="sheet-head">
+    <span class="st">设置</span>
+    <button class="btn icon ghost close" data-close><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <div class="group">
+      <h4>刮削偏好</h4>
+      <div class="card-box">
+        <div class="opt-row">
+          <div class="grow">
+            <div class="ot">置信度阈值 <span id="thVal" style="color:var(--blue);font-variant-numeric:tabular-nums">82</span></div>
+            <div class="od">低于该分数的匹配结果只提示、不自动写入</div>
+          </div>
+          <div style="width:150px;padding-top:8px">
+            <input type="range" id="thRange" min="50" max="98" step="1" value="82" />
+          </div>
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">写入专辑封面</div><div class="od">自动下载并嵌入封面图</div></div>
+          <div class="switch on" id="swCover"></div>
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">写入歌词</div><div class="od">刮削时同步抓取网易云 / 酷我的 LRC 歌词并嵌入</div></div>
+          <div class="switch" id="swLyrics"></div>
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">跳过已标记文件</div><div class="od">标题、艺术家、专辑齐全时不再重复请求</div></div>
+          <div class="switch on" id="swSkip"></div>
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">标签统一转简体</div><div class="od">写入前把繁体标题、艺术家转为简体</div></div>
+          <div class="switch" id="swT2S"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h4>数据源</h4>
+      <div class="card-box">
+        <div class="opt-row" style="flex-wrap:wrap;gap:8px">
+          <span class="chk on" data-src="kuwo"><svg><use href="#i-check"/></svg>酷我音乐</span>
+          <span class="chk on" data-src="netease"><svg><use href="#i-check"/></svg>网易云音乐</span>
+          <span class="chk on" data-src="itunes"><svg><use href="#i-check"/></svg>iTunes</span>
+          <span class="chk on" data-src="musicbrainz"><svg><use href="#i-check"/></svg>MusicBrainz</span>
+          <div style="flex-basis:100%;font-size:10.5px;color:var(--muted);line-height:1.5">
+            多源并发搜索，按标题／艺术家／专辑／时长综合打分，取最高分候选。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h4>AI 助手</h4>
+      <div class="card-box">
+        <div class="opt-row">
+          <div class="grow">
+            <div class="ot">模型来源</div>
+            <div class="od">本地部署的 llama.cpp / Ollama / LM Studio 不需要 API Key</div>
+          </div>
+          <select id="aiProvider" class="sel" style="width:40%">
+            <option value="llamacpp">llama.cpp（本地）</option>
+            <option value="ollama">Ollama（本地）</option>
+            <option value="lmstudio">LM Studio（本地）</option>
+            <option value="openai">OpenAI</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="custom">自定义 / 中转</option>
+          </select>
+        </div>
+        <div class="opt-row">
+          <div class="grow">
+            <div class="ot">接口地址</div>
+            <div class="od" id="aiBaseHint">兼容 OpenAI 的 /chat/completions</div>
+          </div>
+          <input type="text" id="aiBase" style="width:54%" placeholder="http://127.0.0.1:8080/v1" />
+        </div>
+        <div class="opt-row" id="aiKeyRow">
+          <div class="grow"><div class="ot">API Key</div><div class="od" id="aiKeyHint">留空则使用本地规则解析</div></div>
+          <input type="password" id="aiKey" style="width:54%" placeholder="sk-…" />
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">模型</div><div class="od">点「测试连接」可读取服务端可用模型</div></div>
+          <input type="text" id="aiModel" style="width:54%" placeholder="gpt-4o-mini" list="aiModelList" />
+          <datalist id="aiModelList"></datalist>
+        </div>
+        <div class="opt-row">
+          <div class="grow">
+            <div class="ot">连接测试</div>
+            <div class="od" id="aiTestMsg">先测一下接口是否可用，再保存</div>
+          </div>
+          <button class="btn" id="btnAiTest">测试连接</button>
+        </div>
+        <div class="opt-row" id="aiDockerHint" style="display:none">
+          <div class="grow">
+            <div class="od" style="color:var(--orange)">当前运行在 Docker 里：localhost / 127.0.0.1 会被自动改写为 host.docker.internal，宿主机上的本地模型请确认已监听 0.0.0.0。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h4>音乐目录</h4>
+      <div class="card-box" id="rootList"></div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input type="text" id="newRoot" placeholder="输入服务器上的绝对路径，如 D:\\Music" style="flex:1;padding:6px 9px;border-radius:7px;border:1px solid var(--line-strong);outline:none;font-size:12px" />
+        <button class="btn" id="btnAddPath">添加</button>
+      </div>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <button class="btn ghost" data-close>取消</button>
+    <button class="btn primary" id="btnSaveSettings">保存</button>
+  </div>
+</div>
+
+<div class="sheet" id="ai">
+  <div class="sheet-head">
+    <svg width="15" height="15" style="color:#5e5ce6"><use href="#i-spark"/></svg>
+    <span class="st">AI 助手</span>
+    <span style="font-size:10.5px;color:var(--muted)" id="aiStatus"></span>
+    <button class="btn icon ghost close" data-close><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="ai-msgs" id="aiMsgs"></div>
+  <div class="chips" id="aiChips">
+    <button class="chip">把没刮削的都处理掉</button>
+    <button class="chip">只刮削未标记，阈值 88</button>
+    <button class="chip">重新搜索选中的这首歌</button>
+    <button class="chip">给这首抓取歌词</button>
+  </div>
+  <div class="ai-input-wrap">
+    <div class="ai-input">
+      <textarea id="aiText" rows="1" placeholder="告诉我要怎么刮削…" spellcheck="false"></textarea>
+      <button class="send" id="aiSend"><svg><use href="#i-arrow"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
