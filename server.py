@@ -26,7 +26,7 @@ SETTINGS_FILE = DATA / "settings.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
@@ -105,6 +105,10 @@ def save_settings(patch: dict) -> dict:
     for k, v in patch.items():
         if k in DEFAULT_SETTINGS:
             current[k] = v
+    # 已删除的目录不能继续作为 last_dir，否则下次启动又把它加载出来
+    roots = current.get("roots") or []
+    if current.get("last_dir") and not any(r.get("path") == current["last_dir"] for r in roots):
+        current["last_dir"] = ""
     return _write_settings(current)
 
 

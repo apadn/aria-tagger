@@ -80,6 +80,14 @@ def _text(value: Any) -> str:
     return str(value).strip()
 
 
+def _drop(tags, key) -> None:
+    """删除标签键。FLAC/Vorbis 的标签对象 pop 只接受一个参数，不能传 default。"""
+    try:
+        del tags[key]
+    except (KeyError, TypeError):
+        pass
+
+
 def _num(value: Any) -> str:
     """把 3/12、3 of 12 统一成 3。"""
     s = _text(value)
@@ -303,10 +311,10 @@ def write_tags(path: str | Path, meta: dict, cover: tuple[bytes, str] | None = N
             if value:
                 f.tags[key] = [value]
             else:
-                f.tags.pop(key, None)
+                _drop(f.tags, key)
         if lyrics is not None:
             for key in ("LYRICS", "UNSYNCEDLYRICS"):
-                f.tags.pop(key, None)
+                _drop(f.tags, key)
             if lyrics.strip():
                 f.tags["LYRICS"] = [lyrics]
         if fam == "flac":
@@ -335,19 +343,19 @@ def write_tags(path: str | Path, meta: dict, cover: tuple[bytes, str] | None = N
                 if value.isdigit():
                     f.tags[key] = [(int(value), 0)]
                 else:
-                    f.tags.pop(key, None)
+                    _drop(f.tags, key)
                 continue
             if value:
                 f.tags[key] = [value]
             else:
-                f.tags.pop(key, None)
+                _drop(f.tags, key)
         if lyrics is not None:
             if lyrics.strip():
                 f.tags["\xa9lyr"] = [lyrics]
             else:
-                f.tags.pop("\xa9lyr", None)
+                _drop(f.tags, "\xa9lyr")
         if remove_cover:
-            f.tags.pop("covr", None)
+            _drop(f.tags, "covr")
         if cover:
             from mutagen.mp4 import MP4Cover
             data, mime = cover
@@ -382,12 +390,12 @@ def write_tags(path: str | Path, meta: dict, cover: tuple[bytes, str] | None = N
             if value:
                 f.tags[key] = [value]
             else:
-                f.tags.pop(key, None)
+                _drop(f.tags, key)
         if lyrics is not None:
             if lyrics.strip():
                 f.tags["WM/Lyrics"] = [lyrics]
             else:
-                f.tags.pop("WM/Lyrics", None)
+                _drop(f.tags, "WM/Lyrics")
         f.save()
 
     return read_tags(p)
@@ -412,14 +420,14 @@ def write_lyrics_only(path: str | Path, lyrics: str) -> dict:
             f.tags.add(USLT(encoding=3, lang="chi", desc="", text=text))
     elif fam in ("flac", "vorbis"):
         for key in ("LYRICS", "UNSYNCEDLYRICS"):
-            f.tags.pop(key, None)
+            _drop(f.tags, key)
         if text.strip():
             f.tags["LYRICS"] = [text]
     elif fam == "mp4":
         if text.strip():
             f.tags["\xa9lyr"] = [text]
         else:
-            f.tags.pop("\xa9lyr", None)
+            _drop(f.tags, "\xa9lyr")
     elif fam == "ape":
         if text.strip():
             f.tags["Lyrics"] = text
@@ -429,7 +437,7 @@ def write_lyrics_only(path: str | Path, lyrics: str) -> dict:
         if text.strip():
             f.tags["WM/Lyrics"] = [text]
         else:
-            f.tags.pop("WM/Lyrics", None)
+            _drop(f.tags, "WM/Lyrics")
     f.save()
     return read_tags(p)
 
@@ -452,9 +460,12 @@ def guess_from_filename(path: str | Path) -> dict:
     stem = stem.replace("_", " ").strip(" -_")
 
     artist, title = "", stem
+    alt_artist, alt_title = "", ""
     if " - " in stem:
         left, right = stem.split(" - ", 1)
         artist, title = left.strip(), right.strip()
+        # 「标题 - 艺术家」和「艺术家 - 标题」都很常见，保留反序组合供打分兜底
+        alt_artist, alt_title = right.strip(), left.strip()
     else:
         m2 = _YEAR_TAG.search(stem)
         if m2:
@@ -463,6 +474,8 @@ def guess_from_filename(path: str | Path) -> dict:
     return {
         "title": title.strip(),
         "artist": artist.strip(),
+        "alt_title": alt_title.strip(),
+        "alt_artist": alt_artist.strip(),
         "album": p.parent.name if p.parent.name not in (".", "") else "",
         "track": track,
     }

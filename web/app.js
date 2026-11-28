@@ -684,6 +684,19 @@ async function saveSettings() {
   try {
     const s = await api.settings(patch);
     state.settings = s;
+    // 当前打开的目录被移除了：清空右侧列表，避免还显示已删除目录的内容
+    const dirs = s.roots || [];
+    if (state.dir && !dirs.some((r) => r.path === state.dir)) {
+      state.dir = "";
+      state.tracks = [];
+      state.selected = null;
+      state.detail = null;
+      $("#dirName").textContent = "未选择目录";
+      $("#dirPath").textContent = "";
+      $("#rows").innerHTML = "";
+      $("#listEmpty").innerHTML = `<div class="empty-state"><div class="t">请选择左侧音乐目录</div></div>`;
+      renderInspector();
+    }
     renderRoots();
     $("#aiStatus").textContent = aiStatusText();
     closeSheets();
@@ -969,7 +982,10 @@ async function boot() {
     state.aiProvider = s.ai_provider || "openai";
     renderRoots();
     $("#aiStatus").textContent = aiStatusText();
-    const first = s.last_dir || (s.roots && s.roots[0]?.path);
+    const roots = s.roots || [];
+    // last_dir 必须仍在目录列表里，否则回退到第一个，避免加载已删除的目录
+    const last = s.last_dir && roots.some((r) => r.path === s.last_dir) ? s.last_dir : "";
+    const first = last || roots[0]?.path;
     if (first) loadDir(first);
   } catch (e) {
     toast("无法连接服务", "err");

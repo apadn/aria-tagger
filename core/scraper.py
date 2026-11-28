@@ -61,12 +61,16 @@ async def match_track(path: str, query_override: dict | None = None,
                       source_list: list[str] | None = None) -> list[dict]:
     info = await asyncio.to_thread(taglib.read_tags, path)
     guess = taglib.guess_from_filename(path)
+    has_tag = bool(info.get("title") or info.get("artist"))
     merged = {
         "title": info.get("title") or guess["title"],
         "artist": info.get("artist") or guess["artist"],
         "album": info.get("album") or "",
         "duration": info.get("duration") or 0,
         "term": "",
+        # 仅在文件无标签、靠文件名推断时才启用反序组合
+        "_alt_title": "" if has_tag else (guess.get("alt_title") or ""),
+        "_alt_artist": "" if has_tag else (guess.get("alt_artist") or ""),
     }
     # 没有专辑标签时，用父目录名作为弱线索（不拉低分数）
     folder = (guess.get("album") or "").strip()
@@ -76,6 +80,7 @@ async def match_track(path: str, query_override: dict | None = None,
     if query_override:
         merged.update({k: v for k, v in query_override.items() if v})
         merged["album_soft"] = False
+        merged["_alt_title"] = merged["_alt_artist"] = ""  # 用户明确指定时不做反序猜测
     query = sources.build_query(merged)
     candidates = await sources.search_all(query, source_list)
     return [{"query": query, **c} for c in candidates]

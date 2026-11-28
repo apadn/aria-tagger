@@ -366,7 +366,7 @@ SOURCES = {
 def build_query(track: dict) -> dict:
     title = track.get("title") or track.get("_guess_title") or ""
     artist = track.get("artist") or track.get("_guess_artist") or ""
-    return {
+    q = {
         "title": title,
         "artist": artist,
         "album": track.get("album") or "",
@@ -374,6 +374,21 @@ def build_query(track: dict) -> dict:
         "duration": track.get("duration") or 0,
         "term": " ".join(x for x in (artist, title) if x).strip() or title,
     }
+    # 文件名「A - B」方向不确定，反序组合参与打分取高分
+    alt_t = track.get("_alt_title") or ""
+    alt_a = track.get("_alt_artist") or ""
+    if alt_t and alt_a:
+        q["alt"] = {"title": alt_t, "artist": alt_a}
+    return q
+
+
+def score_any(query: dict, cand: dict) -> int:
+    """主组合与反序组合各打一次分，取较高者。"""
+    best = score_candidate(query, cand)
+    alt = query.get("alt")
+    if alt:
+        best = max(best, score_candidate({**query, **alt}, cand))
+    return best
 
 
 async def search_all(query: dict, sources: list[str] | None = None,
@@ -396,7 +411,7 @@ async def search_all(query: dict, sources: list[str] | None = None,
             if not norm(cand.get("title")):
                 continue
             key = f"{norm(cand.get('title'))}|{norm(cand.get('artist'))}|{norm(cand.get('album'))}"
-            cand["score"] = score_candidate(query, cand)
+            cand["score"] = score_any(query, cand)
             if key not in best or cand["score"] > best[key]["score"]:
                 best[key] = cand
     merged = sorted(best.values(), key=lambda c: c["score"], reverse=True)
