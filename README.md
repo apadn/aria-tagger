@@ -3,6 +3,8 @@
 一个只做「刮削」的本地音乐标签工具。参考 [xhongc/music-tag-web](https://github.com/xhongc/music-tag-web) 的产品思路，
 去掉播放器、收藏、插件、转码等与刮削无关的模块，只保留 **搜 → 选 → 写** 这条主链路，并用苹果风的界面重做。
 
+**源码**：[Gitea · X/aria-tagger](http://192.168.50.117:36337/X/aria-tagger)　**镜像包下载**：[v1.2.0 Release](http://192.168.50.117:36337/X/aria-tagger/releases/tag/v1.2.0)
+
 ![界面预览](docs/preview.png)
 
 <p align="center">
@@ -53,6 +55,13 @@ docker run -d --name aria-tagger \
 
 镜像为 `linux/amd64`，标签 `xdxy/aria-tagger:latest`。首次启动会在 `/data/demo` 生成 15 首演示曲库，
 `/music` 会自动加入左侧目录列表。设置与缓存都在 `/data`，删容器不丢配置。
+
+无外网 / 无 Docker Hub 时，从 [发布页](http://192.168.50.117:36337/X/aria-tagger/releases/tag/v1.2.0) 下载
+`aria-tagger-1.2.0-linux-amd64.tar.gz` 离线加载（包内含 `latest` 与 `1.2.0` 两个标签）：
+
+```bash
+docker load -i aria-tagger-1.2.0-linux-amd64.tar.gz
+```
 
 自己构建：
 
