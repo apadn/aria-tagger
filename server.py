@@ -26,7 +26,7 @@ SETTINGS_FILE = DATA / "settings.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
@@ -34,8 +34,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "threshold": 85,
     "write_cover": True,
     "write_lyrics": True,
-    "skip_tagged": True,
+    "skip_tagged": False,
     "t2s_output": False,
+    "auto_limit": 400,
     "sources": ["kuwo", "netease", "itunes", "musicbrainz"],
     "ai_provider": "openai",
     "ai_base_url": "https://api.openai.com/v1",
@@ -52,6 +53,7 @@ _LOCAL_HOST = re.compile(r"//(localhost|127\.0\.0\.1|0\.0\.0\.0)(?=[:/]|$)")
 
 def _bootstrap() -> None:
     """容器/首次启动的准备工作：演示曲库、音乐目录。"""
+    first_run = not SETTINGS_FILE.exists()
     if os.environ.get("ARIA_SEED_DEMO", "1") != "0":
         try:
             has_audio = DEMO_DIR.exists() and any(DEMO_DIR.rglob("*.wav"))
@@ -63,6 +65,10 @@ def _bootstrap() -> None:
 
     s = load_settings()
     changed = False
+    # 演示曲库只在首次启动时加入一次；用户删掉后不再强制插回
+    if first_run and DEMO_DIR.exists() and not any(r.get("path") == str(DEMO_DIR) for r in s["roots"]):
+        s["roots"].insert(0, {"name": "演示曲库", "path": str(DEMO_DIR)})
+        changed = True
     if MUSIC_DIR.is_dir() and not any(r.get("path") == str(MUSIC_DIR) for r in s["roots"]):
         s["roots"].insert(0, {"name": "音乐库", "path": str(MUSIC_DIR)})
         changed = True
@@ -90,8 +96,6 @@ def load_settings() -> dict:
 
 
 def _write_settings(current: dict) -> dict:
-    if DEMO_DIR.exists() and not any(r.get("path") == str(DEMO_DIR) for r in current["roots"]):
-        current["roots"].insert(0, {"name": "演示曲库", "path": str(DEMO_DIR)})
     SETTINGS_FILE.write_text(json.dumps(current, ensure_ascii=False, indent=2), "utf-8")
     return current
 
@@ -177,10 +181,7 @@ class LyricsReq(BaseModel):
 # --------------------------------------------------------------- routes
 @app.get("/api/state")
 async def get_state():
-    s = load_settings()
-    if DEMO_DIR.exists() and not any(r.get("path") == str(DEMO_DIR) for r in s["roots"]):
-        s["roots"].insert(0, {"name": "演示曲库", "path": str(DEMO_DIR)})
-    return public_settings(s)
+    return public_settings(load_settings())
 
 
 @app.post("/api/settings")
@@ -328,12 +329,15 @@ async def post_apply(req: ApplyReq):
 
 
 def _resolve_files(req: AutoReq) -> list[str]:
+    limit = req.limit or None  # 0 / 缺省 → 不限
     if req.scope == "selected" or req.paths:
-        return [p for p in req.paths if Path(p).exists()][: req.limit]
-    tracks = scraper.scan_dir(req.dir, recursive=True, limit=5000)
+        paths = [p for p in req.paths if Path(p).exists()]
+        return paths[:limit] if limit else paths
+    tracks = scraper.scan_dir(req.dir, recursive=True, limit=100000)
     if req.scope == "untagged":
         tracks = [t for t in tracks if not (t["title"] and t["artist"] and t["album"])]
-    return [t["path"] for t in tracks][: req.limit]
+    paths = [t["path"] for t in tracks]
+    return paths[:limit] if limit else paths
 
 
 @app.post("/api/auto")

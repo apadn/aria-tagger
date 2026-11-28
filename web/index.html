@@ -170,6 +170,7 @@
     <span>已写入 <b id="jobMatched">0</b></span>
     <span>含歌词 <b id="jobLyrics">0</b></span>
     <span>待确认 <b id="jobReview">0</b></span>
+    <span>跳过 <b id="jobSkipped">0</b></span>
     <span>失败 <b id="jobFailed">0</b></span>
     <span class="foot" style="margin-left:auto">
       <button class="mini-btn" id="jobClose"><svg><use href="#i-close"/></svg></button>
@@ -206,12 +207,16 @@
           <div class="switch" id="swLyrics"></div>
         </div>
         <div class="opt-row">
-          <div class="grow"><div class="ot">跳过已标记文件</div><div class="od">标题、艺术家、专辑齐全时不再重复请求</div></div>
-          <div class="switch on" id="swSkip"></div>
+          <div class="grow"><div class="ot">跳过已标记文件</div><div class="od">开启后，标题／艺术家／专辑齐全的文件会跳过；想重新刮削请关闭</div></div>
+          <div class="switch" id="swSkip"></div>
         </div>
         <div class="opt-row">
           <div class="grow"><div class="ot">标签统一转简体</div><div class="od">写入前把繁体标题、艺术家转为简体</div></div>
           <div class="switch" id="swT2S"></div>
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">单次刮削上限</div><div class="od">一次自动刮削最多处理的文件数，0 表示不限</div></div>
+          <input type="number" id="autoLimit" min="0" max="100000" step="100" style="width:26%" placeholder="400" />
         </div>
       </div>
     </div>

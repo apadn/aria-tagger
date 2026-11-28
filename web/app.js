@@ -58,8 +58,9 @@ const state = {
   threshold: 85,
   writeCover: true,
   writeLyrics: true,
-  skipTagged: true,
+  skipTagged: false,
   t2sOutput: false,
+  autoLimit: 400,
   sources: ["kuwo", "netease", "itunes", "musicbrainz"],
   aiProvider: "openai",
   lyricsInfo: null,
@@ -526,7 +527,7 @@ async function runAuto(scope = "all") {
     write_cover: state.writeCover,
     write_lyrics: state.writeLyrics,
     skip_tagged: scope === "selected" ? false : state.skipTagged,
-    limit: 400,
+    limit: state.autoLimit,
   };
   try {
     const job = await api.auto(body);
@@ -572,6 +573,7 @@ function updateJob(job) {
   $("#jobMatched").textContent = job.matched;
   $("#jobLyrics").textContent = job.lyrics || 0;
   $("#jobReview").textContent = job.review;
+  $("#jobSkipped").textContent = job.skipped || 0;
   $("#jobFailed").textContent = job.failed;
   if (job.status !== "running") {
     $("#jobbar").classList.add("done");
@@ -633,6 +635,7 @@ function openSettings() {
   $("#swLyrics").classList.toggle("on", state.writeLyrics);
   $("#swSkip").classList.toggle("on", state.skipTagged);
   $("#swT2S").classList.toggle("on", state.t2sOutput);
+  $("#autoLimit").value = state.autoLimit;
   $("#aiBase").value = s.ai_base_url || "";
   $("#aiModel").value = s.ai_model || "";
   $("#aiKey").value = "";
@@ -669,6 +672,7 @@ async function saveSettings() {
     sources: state.sources,
     skip_tagged: state.skipTagged,
     t2s_output: state.t2sOutput,
+    auto_limit: Math.max(0, +$("#autoLimit").value || 0),
     ai_provider: state.aiProvider,
     ai_base_url: $("#aiBase").value.trim(),
     ai_model: $("#aiModel").value.trim(),
@@ -958,8 +962,9 @@ async function boot() {
     state.threshold = s.threshold ?? 85;
     state.writeCover = !!s.write_cover;
     state.writeLyrics = s.write_lyrics !== false;
-    state.skipTagged = s.skip_tagged !== false;
+    state.skipTagged = s.skip_tagged === true;
     state.t2sOutput = !!s.t2s_output;
+    state.autoLimit = s.auto_limit ?? 400;
     state.sources = s.sources || state.sources;
     state.aiProvider = s.ai_provider || "openai";
     renderRoots();

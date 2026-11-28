@@ -144,6 +144,7 @@ class Job:
         self.matched = 0
         self.failed = 0
         self.review = 0
+        self.skipped = 0
         self.lyrics = 0
         self.status = "running"
         self.started = time.time()
@@ -154,7 +155,7 @@ class Job:
         return {
             "id": self.id, "kind": self.kind, "total": self.total, "done": self.done,
             "matched": self.matched, "failed": self.failed, "review": self.review,
-            "lyrics": self.lyrics,
+            "skipped": self.skipped, "lyrics": self.lyrics,
             "status": self.status, "message": self.message,
             "elapsed": round(time.time() - self.started, 1),
             "items": self.items[-40:],
@@ -188,6 +189,7 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
             try:
                 info = await asyncio.to_thread(taglib.read_tags, path)
                 if skip_tagged and info.get("title") and info.get("artist") and info.get("album"):
+                    job.skipped += 1
                     job.items.append({"path": path, "name": name, "state": "skipped",
                                       "score": 100, "title": info.get("title")})
                     return
