@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from . import ai_scrape
 from . import lyrics as lyriclib
 from . import sources, tags as taglib
 
@@ -151,6 +152,7 @@ class Job:
         self.review = 0
         self.skipped = 0
         self.lyrics = 0
+        self.ai_fixed = 0
         self.status = "running"
         self.started = time.time()
         self.items: list[dict] = []
@@ -161,6 +163,7 @@ class Job:
             "id": self.id, "kind": self.kind, "total": self.total, "done": self.done,
             "matched": self.matched, "failed": self.failed, "review": self.review,
             "skipped": self.skipped, "lyrics": self.lyrics,
+            "ai_fixed": self.ai_fixed,
             "status": self.status, "message": self.message,
             "elapsed": round(time.time() - self.started, 1),
             "items": self.items[-40:],
@@ -185,8 +188,26 @@ async def run_auto_scrape(files: list[str], **kw) -> Job:
 async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_THRESHOLD,
                        write_cover: bool = True, write_lyrics: bool = False,
                        skip_tagged: bool = True, source_list: list[str] | None = None,
-                       apply: bool = True, to_simplified: bool = False) -> Job:
+                       apply: bool = True, to_simplified: bool = False,
+                       ai_cfg: dict | None = None, ai_assist: bool = False,
+                       ai_limit: int = 30, ai_accept: int = 60) -> Job:
     sem = asyncio.Semaphore(3)
+    # AI 调用比搜索慢一个量级：单独限流并设名额，避免整库任务被拖死
+    ai_sem = asyncio.Semaphore(2)
+    quota = {"left": max(0, int(ai_limit)) if (ai_assist and ai_cfg) else 0}
+    quota_lock = asyncio.Lock()
+
+    async def ai_repair(path: str, info: dict, cands: list[dict]) -> dict | None:
+        async with quota_lock:
+            if quota["left"] <= 0:
+                return None
+            quota["left"] -= 1
+        async with ai_sem:
+            try:
+                return await ai_scrape.repair(path, info, cands, ai_cfg, source_list,
+                                              accept=ai_accept)
+            except Exception:
+                return None
 
     async def one(path: str) -> None:
         async with sem:
@@ -199,12 +220,36 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                                       "score": 100, "title": info.get("title")})
                     return
                 cands = await match_track(path, None, source_list)
-                if not cands:
+                best = cands[0] if cands else None
+
+                # 搜不到候选，或最佳候选低于阈值：交给模型二次识别后重新匹配
+                if best is None or best["score"] < threshold:
+                    fixed = await ai_repair(path, info, cands)
+                    if fixed:
+                        if apply:
+                            wrote = await apply_candidate(path, fixed, write_cover=write_cover,
+                                                          write_lyrics=write_lyrics,
+                                                          to_simplified=to_simplified)
+                            if wrote.get("has_lyrics"):
+                                job.lyrics += 1
+                        job.ai_fixed += 1
+                        job.matched += 1
+                        job.items.append({
+                            "path": path, "name": name, "state": "matched",
+                            "score": fixed.get("score", 0),
+                            "title": fixed.get("title"), "artist": fixed.get("artist"),
+                            "album": fixed.get("album"), "source": fixed.get("source", "ai"),
+                            "applied": apply, "ai": True,
+                            "ai_mode": (fixed.get("_ai") or {}).get("mode", ""),
+                            "lyrics": bool(fixed.get("lyrics")),
+                        })
+                        return
+
+                if best is None:
                     job.failed += 1
                     job.items.append({"path": path, "name": name, "state": "failed",
                                       "score": 0, "title": "", "reason": "未找到候选"})
                     return
-                best = cands[0]
                 if best["score"] < threshold:
                     job.review += 1
                     job.items.append({

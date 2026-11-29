@@ -26,7 +26,7 @@ SETTINGS_FILE = DATA / "settings.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
@@ -159,6 +159,8 @@ class AutoReq(BaseModel):
     write_lyrics: bool | None = None
     skip_tagged: bool = True
     limit: int = 400
+    ai_assist: bool = False
+    ai_limit: int = 30
 
 
 class AiReq(BaseModel):
@@ -358,6 +360,9 @@ async def post_auto(req: AutoReq):
         skip_tagged=req.skip_tagged,
         source_list=s.get("sources"),
         to_simplified=s.get("t2s_output", False),
+        ai_cfg=_ai_cfg(s) if req.ai_assist else None,
+        ai_assist=req.ai_assist,
+        ai_limit=req.ai_limit,
     )
     return job.snapshot()
 
@@ -454,12 +459,16 @@ async def _execute_action(action: dict | None, ctx: dict, settings: dict) -> dic
 
     if kind == "auto_scrape":
         scope = action.get("scope", "untagged")
+        # AI 助手发起的刮削默认开启二次识别；模型显式给 false 才关闭
+        assist = bool(action.get("ai_assist", True))
         req = AutoReq(
             dir=ctx.get("dir") or "", scope="all" if scope == "all" else scope,
             paths=[ctx["selected"]] if scope == "selected" and ctx.get("selected") else [],
             threshold=action.get("threshold") or settings["threshold"],
             write_lyrics=bool(action.get("write_lyrics", settings["write_lyrics"])),
             skip_tagged=(scope != "all"),
+            ai_assist=assist,
+            ai_limit=int(action.get("ai_limit") or 30),
         )
         files = await asyncio.to_thread(_resolve_files, req)
         if not files:
@@ -469,6 +478,9 @@ async def _execute_action(action: dict | None, ctx: dict, settings: dict) -> dic
             write_lyrics=req.write_lyrics, skip_tagged=req.skip_tagged,
             source_list=settings.get("sources"),
             to_simplified=settings.get("t2s_output", False),
+            ai_cfg=_ai_cfg(settings) if assist else None,
+            ai_assist=assist,
+            ai_limit=req.ai_limit,
         )
         return {"ok": True, "job": job.snapshot()}
 

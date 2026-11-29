@@ -571,6 +571,7 @@ function updateJob(job) {
   $("#jobBar").style.width = `${pct}%`;
   $("#jobCount").textContent = `${job.done} / ${job.total}`;
   $("#jobMatched").textContent = job.matched;
+  $("#jobAi").textContent = job.ai_fixed || 0;
   $("#jobLyrics").textContent = job.lyrics || 0;
   $("#jobReview").textContent = job.review;
   $("#jobSkipped").textContent = job.skipped || 0;

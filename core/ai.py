@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 ACTION_DOC = """可用动作（只返回一个 action 对象）：
-- auto_scrape: 批量自动刮削。参数 scope: "all"|"untagged"|"selected", threshold: 60-100 整数, write_lyrics: bool
+- auto_scrape: 批量自动刮削。参数 scope: "all"|"untagged"|"selected", threshold: 60-100 整数, write_lyrics: bool, ai_assist: bool（默认 true）, ai_limit: 用 AI 修复的曲目上限（默认 30）
 - scrape_one: 重新为单个文件搜索候选。参数 path: 文件绝对路径, query: 可选搜索词
 - apply_best: 把当前第一个候选写入标签。参数 path: 文件绝对路径, index: 候选序号(0 起)
 - fetch_lyrics: 为单个文件抓取并写入歌词。参数 path: 文件绝对路径
@@ -37,6 +37,7 @@ SYSTEM_PROMPT = f"""你是「Aria」音乐刮削器的 AI 助手，说话简洁�
 - 用户说“全部/所有/整个目录”时 scope=all；“没刮削的/未匹配的”时 scope=untagged；“选中的/这首”时 scope=selected。
 - 用户提到具体数字阈值时使用该值，否则省略 threshold。
 - 用户提到歌词时把 write_lyrics 设为 true。
+- 用户要求刮削时 ai_assist 保持 true：搜不到或分数不够的曲目交给模型二次识别，不要主动关掉。
 - 不确定用户意图时 action.type = "none"，并在 reply 里追问一句。
 """
 
@@ -148,6 +149,44 @@ async def ask_llm(messages: list[dict], cfg: dict) -> dict | None:
     return {"reply": parsed.get("reply") or "好的。", "action": action, "fallback": False}
 
 
+async def complete_json(system: str, user: str, cfg: dict) -> dict | None:
+    """数据类任务：返回模型输出的 JSON 对象；未配置或调用失败返回 None。
+
+    与 ask_llm 的区别是不套助手人设、不改写返回结构，供刮削识别等内部流程使用。
+    """
+    base = endpoint(cfg)
+    if not base:
+        return None
+    provider = cfg.get("ai_provider") or "custom"
+    key = (cfg.get("ai_api_key") or "").strip()
+    if not key and not is_local(provider):
+        return None
+
+    model = (cfg.get("ai_model") or "").strip() or "local-model"
+    timeout = 120.0 if is_local(provider) else 40.0
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "system", "content": system},
+                     {"role": "user", "content": user}],
+        "temperature": 0.1,
+        "stream": False,
+    }
+    if provider in JSON_MODE_PROVIDERS:
+        payload["response_format"] = {"type": "json_object"}
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(f"{base}/chat/completions", json=payload, headers=_headers(cfg))
+            if resp.status_code in (400, 422) and "response_format" in payload:
+                payload.pop("response_format", None)
+                resp = await client.post(f"{base}/chat/completions", json=payload, headers=_headers(cfg))
+            resp.raise_for_status()
+            content = ((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    except Exception:
+        return None
+    return _extract_json(content)
+
+
 async def probe(cfg: dict) -> dict:
     """测试连通性：先试 /models，失败再发一条极短的对话。"""
     base = endpoint(cfg)
@@ -200,7 +239,7 @@ def local_parse(text: str, ctx: dict) -> dict:
                     "action": {"type": "scrape_one", "path": selected}}
         scope = "untagged" if re.search(r"(未刮|没刮|未匹配|缺|没有标签)", t) else \
                 "selected" if selected and re.search(r"(只|仅)", t) else "all"
-        act: dict[str, Any] = {"type": "auto_scrape", "scope": scope}
+        act: dict[str, Any] = {"type": "auto_scrape", "scope": scope, "ai_assist": True}
         if threshold:
             act["threshold"] = threshold
         if wants_lyrics:
