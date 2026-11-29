@@ -84,7 +84,14 @@ button { cursor: pointer; border: none; background: none; }
   display: grid; place-items: center; flex: none;
 }
 .brand-mark svg { width: 17px; height: 17px; }
-.brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; }
+.brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; display: flex; align-items: center; gap: 5px; }
+.brand-ver {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.01em;
+  color: var(--muted); background: rgba(120, 120, 128, 0.14);
+  border-radius: 5px; padding: 1px 5px; line-height: 1.4;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.brand-ver:empty { display: none; }
 .brand-sub { font-size: 10.5px; color: var(--muted); letter-spacing: 0.02em; margin-top: 1px; }
 
 .side-scroll { overflow-y: auto; margin: 0 -6px; padding: 0 6px 4px; flex: 1; }

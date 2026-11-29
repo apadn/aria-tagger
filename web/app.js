@@ -178,7 +178,7 @@ function filteredTracks() {
 }
 
 function statusBadge(t) {
-  if (t.error) return `<span class="badge err"><i></i>读取失败</span>`;
+  if (t.error) return `<span class="badge err" title="${esc(t.error)}"><i></i>读取失败</span>`;
   if (t.title && t.artist) {
     const miss = !t.album ? `<span class="miss">缺专辑</span>` : "";
     return `<span class="status-cell"><span class="badge ok"><i></i>已标记</span>${miss}</span>`;
@@ -987,6 +987,7 @@ async function boot() {
   try {
     const s = await api.state();
     state.settings = s;
+    if (s.version) $("#appVer").textContent = `v${s.version}`;
     state.threshold = s.threshold ?? 85;
     state.writeCover = !!s.write_cover;
     state.writeLyrics = s.write_lyrics !== false;

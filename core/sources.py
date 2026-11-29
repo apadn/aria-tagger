@@ -75,34 +75,60 @@ def _ratio(a: str, b: str) -> float:
     if a == b:
         return 1.0
     if a in b or b in a:
-        return 0.92
+        # 包含关系要按长度比例折算：「稻」包含于「稻香」不能算 0.92 的强匹配
+        short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+        cover = len(short) / max(1, len(long_))
+        if cover >= 0.6:
+            return 0.92
+        return round(0.5 + 0.4 * cover, 3)
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
 def score_candidate(query: dict, cand: dict) -> int:
-    """根据标题/艺术家/专辑/时长给候选打分（0-100）。"""
-    t_sim = _ratio(query.get("title", ""), cand.get("title", ""))
-    a_sim = _ratio(query.get("artist", ""), cand.get("artist", ""))
+    """根据标题/艺术家/专辑/时长给候选打分（0-100）。
 
-    base = t_sim * 42 + a_sim * 28
-    if t_sim > 0.95 and a_sim > 0.95:
-        base += 5
+    缺失字段不参与分母：文件没有艺术家标签时，只要标题对得上就该有机会达标，
+    不能让「无 artist」把上限压到 60 分永远进「待确认」。
+    """
+    t_sim = _ratio(query.get("title", ""), cand.get("title", ""))
+    has_artist = bool(norm(query.get("artist", "")))
+    a_sim = _ratio(query.get("artist", ""), cand.get("artist", "")) if has_artist else 0.0
+
+    # 标题 6 / 艺术家 4 的加权相似度，撑起 78 分主体
+    core = (t_sim * 0.6 + a_sim * 0.4) if has_artist else t_sim
+    score = core * 78
+
+    q_album = norm(query.get("album", ""))
+    if q_album and not query.get("album_soft"):
+        alb = _ratio(query["album"], cand.get("album", ""))
+        score += alb * 18
+        if alb < 0.35:  # 专辑明确不符（同名异专辑）要压一下
+            score -= 6
+    else:
+        # 没有专辑信息或只有目录名弱线索：给中间分，不让专辑拖累
+        score += 8
+        if query.get("album_soft") and cand.get("album") \
+                and _ratio(query["album"], cand["album"]) > 0.8:
+            score += 6
 
     qd, cd = query.get("duration") or 0, cand.get("duration") or 0
     if qd > 30 and cd > 30:
         diff = abs(qd - cd)
-        base += 10 if diff <= 3 else 6 if diff <= 10 else 2 if diff <= 20 else -10 if diff > 45 else 0
+        if has_artist:
+            score += 10 if diff <= 3 else 6 if diff <= 10 else 2 if diff <= 20 \
+                else -12 if diff > 45 else 0
+        else:
+            # 只靠标题时，时长是唯一独立证据，不符要重罚
+            score += 10 if diff <= 3 else 2 if diff <= 10 else -8 if diff <= 20 else -18
     else:
-        base += 5
+        score += 5
 
-    if query.get("album"):
-        alb = _ratio(query["album"], cand.get("album", ""))
-        s = base + alb * 18 + (-10 if alb < 0.45 else 0)
-        if query.get("album_soft"):  # 目录名只是弱线索，不能拉低分数
-            s = max(s, base + 8)
-    else:
-        s = base + 8
-    return max(0, min(100, round(s)))
+    if has_artist and t_sim > 0.95 and a_sim > 0.95:
+        score += 4
+    if not has_artist:
+        # 只有标题时风险更高，封顶留出复核空间
+        score = min(score, 88)
+    return max(0, min(100, round(score)))
 
 
 async def _get_json(client: httpx.AsyncClient, url: str, **kw) -> Any:
@@ -391,6 +417,30 @@ def score_any(query: dict, cand: dict) -> int:
     return best
 
 
+def apply_agreement_guard(query: dict, merged: list[dict]) -> None:
+    """无艺术家标签时靠多源互相印证，防止同名异曲被直接写入（原地改 score）。
+
+    允许放行：多个源给出同一「标题 + 艺术家」，或标题完全相同且时长差 ≤10 秒。
+    其余情况压到阈值以下，留给人工 / 模型复核。
+    """
+    if norm(query.get("artist", "")):
+        return
+    agree: dict[str, set[str]] = {}
+    for c in merged:
+        key = f"{norm(c.get('title'))}|{norm(c.get('artist'))}"
+        agree.setdefault(key, set()).add(c.get("source", ""))
+    qd = query.get("duration") or 0
+    for c in merged:
+        key = f"{norm(c.get('title'))}|{norm(c.get('artist'))}"
+        if len(agree.get(key, ())) >= 2:
+            continue
+        cd = c.get("duration") or 0
+        strong = (_ratio(query.get("title", ""), c.get("title", "")) >= 0.98
+                  and qd > 30 and cd > 30 and abs(qd - cd) <= 10)
+        if not strong:
+            c["score"] = min(c["score"], 84)
+
+
 async def search_all(query: dict, sources: list[str] | None = None,
                      limit: int = 6) -> list[dict]:
     """并发查询所有源，去重后按分数排序。"""
@@ -415,6 +465,11 @@ async def search_all(query: dict, sources: list[str] | None = None,
             if key not in best or cand["score"] > best[key]["score"]:
                 best[key] = cand
     merged = sorted(best.values(), key=lambda c: c["score"], reverse=True)
+
+    # 没有艺术家标签时靠多源互相印证：只有一个源给出该曲目、时长也对不上，
+    # 就把分数压到阈值以下，交给人工 / 模型复核，避免同名异曲写错。
+    apply_agreement_guard(query, merged)
+    merged.sort(key=lambda c: c["score"], reverse=True)
 
     # 跨源互补：同一首歌在不同源各有长短，互相补齐年份与封面
     for c in merged:

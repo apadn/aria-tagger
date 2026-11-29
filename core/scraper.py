@@ -246,6 +246,14 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
             name = Path(path).name
             try:
                 info = await asyncio.to_thread(taglib.read_tags, path)
+                read_err = (info.get("error") or "").strip()
+                # 连容器都解不开的文件（损坏 / 空文件 / 不支持的封装）写回必然失败，
+                # 直接记失败并带上原因，省下几轮无意义的搜索
+                if read_err and not read_err.startswith("读取标签失败"):
+                    job.failed += 1
+                    job.items.append({"path": path, "name": name, "state": "failed",
+                                      "score": 0, "title": "", "reason": read_err})
+                    return
                 # 标题 + 艺术家齐全即视为已标记：专辑缺失（单曲）不再反复刮
                 if skip_tagged and info.get("title") and info.get("artist"):
                     job.skipped += 1
@@ -281,14 +289,16 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                 if best is None:
                     job.failed += 1
                     job.items.append({"path": path, "name": name, "state": "failed",
-                                      "score": 0, "title": "", "reason": "未找到候选"})
+                                      "score": 0, "title": "",
+                                      "reason": read_err or "未找到候选"})
                     return
                 if best["score"] < threshold:
                     job.review += 1
                     job.items.append({
                         "path": path, "name": name, "state": "review", "score": best["score"],
                         "title": best["title"], "artist": best["artist"], "album": best["album"],
-                        "reason": f"置信度 {best['score']} 低于阈值 {threshold}",
+                        "reason": (f"置信度 {best['score']} 低于阈值 {threshold}"
+                                   + (f"（{read_err}）" if read_err else "")),
                     })
                     return
                 # 达标但缺专辑 / 年份：交给模型补一次；补不到就记住，下次不再重复调用

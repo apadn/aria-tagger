@@ -27,7 +27,7 @@ REVIEWED_FILE = DATA / "reviewed.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.5"
+VERSION = "1.2.6"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
