@@ -392,7 +392,23 @@ tr:hover .row-actions { opacity: 1; }
 .jobbar .stats { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
 .jobbar .stats b { font-weight: 600; color: var(--text-2); }
 .jobbar .close { margin-left: auto; color: var(--muted); }
-.jobbar .foot { display: flex; align-items: center; margin-top: 8px; }
+.jobbar .foot { display: flex; align-items: center; margin-top: 8px; gap: 2px; }
+#jobDetail svg.chev { transition: transform 0.3s var(--ease); }
+#jobDetail.on svg.chev { transform: rotate(90deg); }
+.joblist {
+  display: none; margin-top: 8px; max-height: 156px; overflow-y: auto;
+  border-top: 1px solid var(--line); padding-top: 7px;
+}
+.joblist.show { display: block; }
+.joblist .jl {
+  display: flex; gap: 7px; align-items: baseline; padding: 3px 0;
+  font-size: 11px; line-height: 1.45; color: var(--text-2);
+}
+.joblist .jl .nm { flex: 0 0 auto; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.joblist .jl .rs { flex: 1; min-width: 0; color: var(--muted); }
+.joblist .jl.review .rs { color: #9a6a00; }
+.joblist .jl.failed .rs { color: #b3261e; }
+.joblist .jlh { font-size: 10.5px; color: var(--muted); padding: 1px 0 3px; }
 
 /* ---------------------------------------------------------------- modal / sheet */
 .overlay {

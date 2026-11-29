@@ -376,11 +376,17 @@ def write_tags(path: str | Path, meta: dict, cover: tuple[bytes, str] | None = N
                 f.tags["Lyrics"] = lyrics
             elif "Lyrics" in f.tags:
                 del f.tags["Lyrics"]
+        if remove_cover and "Cover Art (Front)" in f.tags:
+            del f.tags["Cover Art (Front)"]
         if cover:
-            from mutagen.apev2 import BinaryValue
+            # mutagen 1.48 把 BinaryValue 改名为 APEBinaryValue，老版本仍是 BinaryValue
+            try:
+                from mutagen.apev2 import APEBinaryValue as _ApeBin
+            except ImportError:  # pragma: no cover - 旧版本兼容
+                from mutagen.apev2 import BinaryValue as _ApeBin
             data, mime = cover
             ext = "png" if "png" in mime else "jpg"
-            f.tags["Cover Art (Front)"] = BinaryValue(b"cover." + ext.encode() + b"\x00" + data)
+            f.tags["Cover Art (Front)"] = _ApeBin(b"cover." + ext.encode() + b"\x00" + data)
         f.save()
 
     elif fam == "asf":
@@ -467,9 +473,16 @@ def guess_from_filename(path: str | Path) -> dict:
         # 「标题 - 艺术家」和「艺术家 - 标题」都很常见，保留反序组合供打分兜底
         alt_artist, alt_title = right.strip(), left.strip()
     else:
-        m2 = _YEAR_TAG.search(stem)
-        if m2:
-            title = stem[: m2.start()].strip(" -_")
+        # 「郑秀文-越吻越伤心」这种只用一个短横线的情况同样常见，拆开再判断方向
+        m3 = re.match(r"^([^-－—]{1,40})[-－—]([^-－—《》]{1,80})$", stem)
+        if m3 and m3.group(1).strip() and m3.group(2).strip():
+            left, right = m3.group(1).strip(), m3.group(2).strip()
+            artist, title = left, right
+            alt_artist, alt_title = right, left
+        else:
+            m2 = _YEAR_TAG.search(stem)
+            if m2:
+                title = stem[: m2.start()].strip(" -_")
 
     return {
         "title": title.strip(),

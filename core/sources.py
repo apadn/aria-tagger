@@ -84,6 +84,32 @@ def _ratio(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
+_ARTIST_SPLIT = re.compile(r"\s*(?:[;；/、&,]|\bfeat\.?\b|\bft\.?\b)\s*", re.I)
+
+# 同名但不是原曲的版本：写进去比不写更糟
+_BAD_VARIANT = re.compile(r"伴奏|伴唱|卡拉|karaoke|off\s*vocal|instrumental|\binst\b|片段|试听|铃声|清唱", re.I)
+
+
+def _artist_ratio(q: str, c: str) -> float:
+    """多歌手文件（「邱有句;馒头ZouLiang」「A feat. B」）按其中任一位比对。
+
+    只要候选的艺术家命中其中一位就算对上，避免因为「多写了一个合作者」
+    把本来完全正确的候选打到阈值以下。
+    """
+    qn, cn = norm(q), norm(c)
+    if not qn or not cn:
+        return 0.0
+    if qn == cn:
+        return 1.0
+    parts = [p for p in _ARTIST_SPLIT.split(q or "") if norm(p)]
+    if len(parts) > 1:
+        return max(_ratio(p, c) for p in parts)
+    cparts = [p for p in _ARTIST_SPLIT.split(c or "") if norm(p)]
+    if len(cparts) > 1:
+        return max(_ratio(q, p) for p in cparts)
+    return _ratio(q, c)
+
+
 def score_candidate(query: dict, cand: dict) -> int:
     """根据标题/艺术家/专辑/时长给候选打分（0-100）。
 
@@ -92,7 +118,7 @@ def score_candidate(query: dict, cand: dict) -> int:
     """
     t_sim = _ratio(query.get("title", ""), cand.get("title", ""))
     has_artist = bool(norm(query.get("artist", "")))
-    a_sim = _ratio(query.get("artist", ""), cand.get("artist", "")) if has_artist else 0.0
+    a_sim = _artist_ratio(query.get("artist", ""), cand.get("artist", "")) if has_artist else 0.0
 
     # 标题 6 / 艺术家 4 的加权相似度，撑起 78 分主体
     core = (t_sim * 0.6 + a_sim * 0.4) if has_artist else t_sim
@@ -125,6 +151,9 @@ def score_candidate(query: dict, cand: dict) -> int:
 
     if has_artist and t_sim > 0.95 and a_sim > 0.95:
         score += 4
+    # 伴奏 / 片段 / 试听这类同名版本不是原曲，宁可留给复核也不能直接写进去
+    if _BAD_VARIANT.search(cand.get("title") or ""):
+        score -= 30
     if not has_artist:
         # 只有标题时风险更高，封顶留出复核空间
         score = min(score, 88)

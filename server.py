@@ -27,7 +27,7 @@ REVIEWED_FILE = DATA / "reviewed.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.7"
+VERSION = "1.2.8"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
@@ -137,6 +137,7 @@ def public_settings(s: dict) -> dict:
     key = s.get("ai_api_key") or ""
     return {**s, "ai_api_key": "", "ai_key_set": bool(key),
             "ai_key_hint": (key[:4] + "••••" + key[-4:]) if len(key) >= 10 else "",
+            "ai_ready": _ai_ready(s),
             "in_docker": IN_DOCKER, "version": VERSION}
 
 

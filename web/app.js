@@ -572,6 +572,25 @@ function applyJobItems(job) {
   }
 }
 
+function renderJobList(job) {
+  const box = $("#jobList");
+  if (!box) return;
+  const bad = (job.items || []).filter((i) => i.state === "review" || i.state === "failed");
+  if (!bad.length) {
+    box.innerHTML = `<div class="jlh">没有需要处理的记录</div>`;
+    return;
+  }
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const rows = bad.slice(-30).reverse().map((i) => {
+    const why = i.reason || (i.state === "failed" ? "未找到候选" : "低于阈值");
+    return `<div class="jl ${i.state}"><span class="nm" title="${esc(i.name)}">${esc(i.name)}</span>`
+      + `<span class="rs">${esc(why)}</span></div>`;
+  }).join("");
+  const head = job.status === "running" ? "处理中，暂未写入的记录" : "未写入的记录";
+  box.innerHTML = `<div class="jlh">${head}（${bad.length}）</div>${rows}`;
+}
+
 function updateJob(job) {
   state.job = job;
   applyJobItems(job);
@@ -584,6 +603,7 @@ function updateJob(job) {
   $("#jobReview").textContent = job.review;
   $("#jobSkipped").textContent = job.skipped || 0;
   $("#jobFailed").textContent = job.failed;
+  renderJobList(job);
   if (job.status !== "running") {
     $("#jobbar").classList.add("done");
     const bits = [];
@@ -591,9 +611,17 @@ function updateJob(job) {
     if (job.ai_fixed) bits.push(`其中 AI 选定 ${job.ai_fixed} 首`);
     if (job.review) bits.push(`待确认 ${job.review} 首`);
     if (job.failed) bits.push(`失败 ${job.failed} 首`);
-    $("#jobTitle").textContent = bits.length
-      ? `刮削完成 · ${bits.join(" · ")}`
-      : "刮削完成";
+    let title = bits.length ? `刮削完成 · ${bits.join(" · ")}` : "刮削完成";
+    // 有待确认但模型没启用时，说清楚为什么停在这里，不然只会觉得「没变化」
+    const noAi = !(state.settings && state.settings.ai_ready);
+    if (job.review && noAi) title += "（未启用 AI，需人工确认）";
+    $("#jobTitle").textContent = title;
+    const hasBad = job.review || job.failed;
+    const btn = $("#jobDetail");
+    if (btn) {
+      btn.style.display = hasBad ? "" : "none";
+      if (hasBad) btn.classList.add("on"), $("#jobList").classList.add("show");
+    }
   }
 }
 
@@ -975,6 +1003,12 @@ function bindEvents() {
   });
 
   $("#jobClose").addEventListener("click", () => $("#jobbar").classList.remove("show"));
+  $("#jobDetail").addEventListener("click", () => {
+    const btn = $("#jobDetail");
+    const open = !$("#jobList").classList.contains("show");
+    $("#jobList").classList.toggle("show", open);
+    btn.classList.toggle("on", open);
+  });
 
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
