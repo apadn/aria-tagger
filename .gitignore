@@ -8,3 +8,4 @@ data/demo/
 music/*
 !music/.gitkeep
 .dockertest*/
+dist/
