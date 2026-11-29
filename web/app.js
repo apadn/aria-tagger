@@ -586,8 +586,13 @@ function updateJob(job) {
   $("#jobFailed").textContent = job.failed;
   if (job.status !== "running") {
     $("#jobbar").classList.add("done");
-    $("#jobTitle").textContent = job.matched
-      ? `刮削完成 · 写入 ${job.matched} 首`
+    const bits = [];
+    if (job.matched) bits.push(`写入 ${job.matched} 首`);
+    if (job.ai_fixed) bits.push(`其中 AI 选定 ${job.ai_fixed} 首`);
+    if (job.review) bits.push(`待确认 ${job.review} 首`);
+    if (job.failed) bits.push(`失败 ${job.failed} 首`);
+    $("#jobTitle").textContent = bits.length
+      ? `刮削完成 · ${bits.join(" · ")}`
       : "刮削完成";
   }
 }

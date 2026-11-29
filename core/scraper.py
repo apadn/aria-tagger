@@ -209,17 +209,18 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
     quota_lock = asyncio.Lock()
     store = reviewed if reviewed is not None else {}
 
-    async def ai_repair(path: str, info: dict, cands: list[dict]) -> dict | None:
+    async def ai_repair(path: str, info: dict, cands: list[dict]) -> tuple[dict | None, dict]:
+        """名额内调用模型复核：(可用候选, 复核报告)。"""
         async with quota_lock:
             if quota["left"] <= 0:
-                return None
+                return None, {"called": False, "reason": "AI 复核名额已用完"}
             quota["left"] -= 1
         async with ai_sem:
             try:
                 return await ai_scrape.repair(path, info, cands, ai_cfg, source_list,
                                               accept=ai_accept)
-            except Exception:
-                return None
+            except Exception as exc:
+                return None, {"called": True, "reason": f"模型调用失败: {exc}"[:80]}
 
     async def ai_fill(path: str, info: dict, cand: dict, cands: list[dict],
                       fields: list[str]) -> dict:
@@ -262,10 +263,11 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                     return
                 cands = await match_track(path, None, source_list)
                 best = cands[0] if cands else None
+                ai_note = ""
 
-                # 搜不到候选，或最佳候选低于阈值：交给模型二次识别后重新匹配
-                if best is None or best["score"] < threshold:
-                    fixed = await ai_repair(path, info, cands)
+                # 搜不到候选，或最佳候选低于阈值：交给模型从候选里自己挑 / 重新识别
+                if (best is None or best["score"] < threshold) and ai_assist and ai_cfg:
+                    fixed, rep = await ai_repair(path, info, cands)
                     if fixed:
                         if apply:
                             wrote = await apply_candidate(path, fixed, write_cover=write_cover,
@@ -282,15 +284,22 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                             "album": fixed.get("album"), "source": fixed.get("source", "ai"),
                             "applied": apply, "ai": True,
                             "ai_mode": (fixed.get("_ai") or {}).get("mode", ""),
+                            "ai_conf": rep.get("confidence", 0),
                             "lyrics": bool(fixed.get("lyrics")),
                         })
                         return
+                    if rep.get("called"):
+                        ai_note = (f" · AI 复核未通过"
+                                   f"（置信度 {rep.get('confidence', 0)}"
+                                   + (f"，{rep['reason']}" if rep.get("reason") else "") + "）")
+                    elif rep.get("reason"):
+                        ai_note = f" · {rep['reason']}"
 
                 if best is None:
                     job.failed += 1
                     job.items.append({"path": path, "name": name, "state": "failed",
                                       "score": 0, "title": "",
-                                      "reason": read_err or "未找到候选"})
+                                      "reason": (read_err or "未找到候选") + ai_note})
                     return
                 if best["score"] < threshold:
                     job.review += 1
@@ -298,7 +307,7 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                         "path": path, "name": name, "state": "review", "score": best["score"],
                         "title": best["title"], "artist": best["artist"], "album": best["album"],
                         "reason": (f"置信度 {best['score']} 低于阈值 {threshold}"
-                                   + (f"（{read_err}）" if read_err else "")),
+                                   + (f"（{read_err}）" if read_err else "") + ai_note),
                     })
                     return
                 # 达标但缺专辑 / 年份：交给模型补一次；补不到就记住，下次不再重复调用

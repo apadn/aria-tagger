@@ -1,15 +1,16 @@
 """AI 辅助刮削：对搜不到、分数不够或缺字段的曲目做二次处理。
 
-流程：文件名 + 现有标签 + 已有候选 交给模型 → 模型判断真实标题/艺术家/专辑
-→ 用修正后的信息重新搜索 → 命中且分数达标则返回该候选。
+流程：文件名 + 现有标签 + 已有候选 交给模型 → 模型判断真实信息、并从候选里挑一个
+→ 挑中就直接采用（候选自带封面 / 年份），否则用修正后的信息重搜。
 
 三条兜底路径（按优先级）：
-1. re搜索：模型给出修正信息后重搜，分数 ≥ accept 才采用；
-2. pick：模型明确点名了已有候选，且置信度 ≥ 70；
-3. direct：完全搜不到，但模型能确定信息（置信度 ≥ 75），直接按模型结果写标签。
+1. pick：模型点名了某个已有候选，置信度 ≥ 50 即采用——分数低只说明本地信息缺，
+   模型看过候选列表就有判断权，不需要人再手动点；
+2. re搜索：模型给出修正信息后重搜，总分 ≥ accept 才采用；
+3. direct：完全没有候选、但模型能确定信息（置信度 ≥ 70），直接按模型结果写标签。
 
 另有 fill_missing：候选已达标但缺专辑 / 年份时，只补这几个可选字段。
-任何一步都不确定时返回 None / 空 dict，调用方保持原有语义。
+任何一步都不确定时返回 (None, 复核报告)，报告里带置信度与原因，调用方写进任务日志。
 """
 from __future__ import annotations
 
@@ -27,7 +28,9 @@ FIX_SYSTEM = """你是音乐元数据识别专家。根据文件名、现有标�
 判断规则：
 - 文件名可能是「标题 - 艺术家」，也可能是「艺术家 - 标题」，需要自行判断方向
 - 去掉 320k / FLAC / 无损 / Hi-Res / WEB / CD / [xx] / (xx) 等音质、编号、来源标记
-- 候选里若有一项明显正确，pick 填它的序号（从 0 开始）；都不对填 -1
+- 候选里只要有一首和你判断的是同一首录音（标题写法差异、feat.、live、remaster 都算同一首），必须 pick 它的序号，不要留 -1；这些都只能靠你判断，不要等人来选
+- 候选全部不是这首歌时才留 -1，此时 confidence 填 0
+- confidence 表示「这个选择正确」的把握：标题与艺术家都能对上给 70 以上，只有标题对得上给 50-65
 - title 与 artist 必须给出你判断的真实值，不要照抄明显错误的候选
 - 无法可靠判断时 confidence 填 0，不要编造
 """
@@ -80,17 +83,37 @@ async def suggest(path: str, info: dict, cands: list[dict], cfg: dict) -> dict |
 
 async def repair(path: str, info: dict, cands: list[dict], cfg: dict,
                  source_list: list[str] | None = None, accept: int = 60,
-                 min_conf: int = 55) -> dict | None:
-    """返回可直接写入的候选；无法可靠修复时返回 None。"""
+                 min_conf: int = 50) -> tuple[dict | None, dict]:
+    """返回 (可直接写入的候选, 复核报告)。
+
+    优先级：模型从候选里挑一个 → 用模型修正的信息重搜 → 模型直接给结果。
+    挑候选时不再看原来的分数：分数低只说明本地信息缺，模型看过候选就有判断权。
+    """
+    report = {"called": False, "confidence": 0, "pick": -1, "mode": "", "reason": ""}
     sug = await suggest(path, info, cands, cfg)
-    if not sug or sug["confidence"] < min_conf:
-        return None
+    if not sug:
+        report["called"] = True
+        report["reason"] = "模型未返回可用结果"
+        return None, report
+    report.update({"called": True, "confidence": sug["confidence"],
+                   "pick": sug["pick"], "reason": sug["reason"]})
+
+    if sug["confidence"] < min_conf:
+        report["reason"] = report["reason"] or f"置信度 {sug['confidence']} 过低"
+        return None, report
 
     title, artist, album = sug["title"], sug["artist"], sug["album"]
     conf = sug["confidence"]
     note = {"confidence": conf, "reason": sug["reason"]}
 
-    # 1) 用模型修正后的信息重新搜索
+    # 1) 模型点名了某个候选：直接采用（候选自带封面、年份、时长）
+    if 0 <= sug["pick"] < len(cands):
+        out = dict(cands[sug["pick"]])
+        out["_ai"] = {**note, "mode": "pick"}
+        report["mode"] = "pick"
+        return out, report
+
+    # 2) 用模型修正后的信息重新搜索
     if title and artist:
         query = {
             "title": title,
@@ -107,16 +130,12 @@ async def repair(path: str, info: dict, cands: list[dict], cfg: dict,
         if fresh and fresh[0].get("score", 0) >= accept:
             out = dict(fresh[0])
             out["_ai"] = {**note, "mode": "search"}
-            return out
-
-    # 2) 模型只是点名了已有候选
-    if 0 <= sug["pick"] < len(cands) and conf >= 70:
-        out = dict(cands[sug["pick"]])
-        out["_ai"] = {**note, "mode": "pick"}
-        return out
+            report["mode"] = "search"
+            return out, report
 
     # 3) 搜不到候选，但模型能确定信息：直接按模型结果写
-    if conf >= 75 and title and artist:
+    if conf >= 70 and title and artist:
+        report["mode"] = "direct"
         return {
             "title": title,
             "artist": artist,
@@ -132,9 +151,10 @@ async def repair(path: str, info: dict, cands: list[dict], cfg: dict,
             "source": "ai",
             "score": conf,
             "_ai": {**note, "mode": "direct"},
-        }
+        }, report
 
-    return None
+    report["reason"] = report["reason"] or "候选与文件都对不上"
+    return None, report
 
 
 FILL_SYSTEM = """你是音乐元数据补全助手。已有一首本地音频的标题、艺术家、时长和搜索候选，只需补齐缺失的专辑名与发行年。
