@@ -3,8 +3,6 @@
 一个只做「刮削」的本地音乐标签工具。参考 [xhongc/music-tag-web](https://github.com/xhongc/music-tag-web) 的产品思路，
 去掉播放器、收藏、插件、转码等与刮削无关的模块，只保留 **搜 → 选 → 写** 这条主链路，并用苹果风的界面重做。
 
-**源码**：本仓库 `main` 分支　**镜像包下载**：[v1.2.2 Release](releases/tag/v1.2.2)
-
 ![界面预览](docs/preview.png)
 
 <p align="center">
