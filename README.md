@@ -54,13 +54,6 @@ docker run -d --name aria-tagger \
 镜像为 `linux/amd64`，标签 `xdxy/aria-tagger:latest`。首次启动会在 `/data/demo` 生成 15 首演示曲库，
 `/music` 会自动加入左侧目录列表。设置与缓存都在 `/data`，删容器不丢配置。
 
-无外网 / 无 Docker Hub 时，从本仓库 [发布页](releases/tag/v1.2.2) 下载
-`aria-tagger-1.2.2-linux-amd64.tar.gz` 离线加载（包内含 `latest` 与 `1.2.2` 两个标签）：
-
-```bash
-docker load -i aria-tagger-1.2.2-linux-amd64.tar.gz
-```
-
 自己构建：
 
 ```bash
