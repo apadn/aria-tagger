@@ -47,21 +47,21 @@ docker run -d --name aria-tagger \
   -e TZ=Asia/Shanghai \
   --add-host host.docker.internal:host-gateway \
   --restart unless-stopped \
-  xdxy/aria-tagger:latest
+  ghcr.io/apadn/aria-tagger:latest
 ```
 
-镜像为 `linux/amd64`，标签 `xdxy/aria-tagger:latest`。首次启动会在 `/data/demo` 生成 15 首演示曲库，
+镜像为 `linux/amd64`，标签 `ghcr.io/apadn/aria-tagger:latest`。首次启动会在 `/data/demo` 生成 15 首演示曲库，
 `/music` 会自动加入左侧目录列表。设置与缓存都在 `/data`，删容器不丢配置。
 
 自己构建：
 
 ```bash
-docker build --platform linux/amd64 -t xdxy/aria-tagger:latest .
+docker build --platform linux/amd64 -t ghcr.io/apadn/aria-tagger:latest .
 # 国内网络：
 docker build --platform linux/amd64 \
   --build-arg BASE_IMAGE=docker.1ms.run/library/python:3.11-slim \
   --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
-  -t xdxy/aria-tagger:latest .
+  -t ghcr.io/apadn/aria-tagger:latest .
 ```
 
 ### 方式二：本机运行

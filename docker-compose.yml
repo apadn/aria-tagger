@@ -1,6 +1,6 @@
 services:
   aria:
-    image: xdxy/aria-tagger:latest
+    image: ghcr.io/apadn/aria-tagger:latest
     build:
       context: .
       platforms:

@@ -1,5 +1,5 @@
 # Aria 音乐刮削器 —— x86_64 (linux/amd64) 镜像
-# 构建：docker build --platform linux/amd64 -t xdxy/aria-tagger:latest .
+# 构建：docker build --platform linux/amd64 -t ghcr.io/apadn/aria-tagger:latest .
 # 国内网络可加：--build-arg BASE_IMAGE=docker.1ms.run/library/python:3.11-slim
 
 ARG BASE_IMAGE=python:3.11-slim
