@@ -61,6 +61,8 @@ const state = {
   skipTagged: false,
   t2sOutput: false,
   autoLimit: 400,
+  aiAssist: true,
+  aiLimit: 30,
   sources: ["kuwo", "netease", "itunes", "musicbrainz"],
   aiProvider: "openai",
   lyricsInfo: null,
@@ -166,7 +168,8 @@ async function loadDir(path) {
 function filteredTracks() {
   const q = state.q.trim().toLowerCase();
   return state.tracks.filter((t) => {
-    const tagged = !!(t.title && t.artist && t.album);
+    // 标题 + 艺术家齐全即视为已标记；专辑属于可选字段，缺失不算未标记
+    const tagged = !!(t.title && t.artist);
     if (state.filter === "raw" && tagged) return false;
     if (state.filter === "tagged" && !tagged) return false;
     if (!q) return true;
@@ -176,14 +179,17 @@ function filteredTracks() {
 
 function statusBadge(t) {
   if (t.error) return `<span class="badge err"><i></i>读取失败</span>`;
-  if (t.title && t.artist && t.album) return `<span class="badge ok"><i></i>已标记</span>`;
+  if (t.title && t.artist) {
+    const miss = !t.album ? `<span class="miss">缺专辑</span>` : "";
+    return `<span class="status-cell"><span class="badge ok"><i></i>已标记</span>${miss}</span>`;
+  }
   if (t.title || t.artist) return `<span class="badge warn"><i></i>待补全</span>`;
   return `<span class="badge raw"><i></i>未标记</span>`;
 }
 
 function renderTracks() {
   const all = state.tracks;
-  const tagged = all.filter((t) => t.title && t.artist && t.album).length;
+  const tagged = all.filter((t) => t.title && t.artist).length;
   $("#nAll").textContent = all.length;
   $("#nRaw").textContent = all.length - tagged;
   $("#nTagged").textContent = tagged;
@@ -528,6 +534,8 @@ async function runAuto(scope = "all") {
     write_lyrics: state.writeLyrics,
     skip_tagged: scope === "selected" ? false : state.skipTagged,
     limit: state.autoLimit,
+    ai_assist: state.aiAssist,
+    ai_limit: state.aiLimit,
   };
   try {
     const job = await api.auto(body);
@@ -636,6 +644,7 @@ function openSettings() {
   $("#swLyrics").classList.toggle("on", state.writeLyrics);
   $("#swSkip").classList.toggle("on", state.skipTagged);
   $("#swT2S").classList.toggle("on", state.t2sOutput);
+  $("#swAi").classList.toggle("on", state.aiAssist);
   $("#autoLimit").value = state.autoLimit;
   $("#aiBase").value = s.ai_base_url || "";
   $("#aiModel").value = s.ai_model || "";
@@ -674,6 +683,7 @@ async function saveSettings() {
     skip_tagged: state.skipTagged,
     t2s_output: state.t2sOutput,
     auto_limit: Math.max(0, +$("#autoLimit").value || 0),
+    ai_assist: state.aiAssist,
     ai_provider: state.aiProvider,
     ai_base_url: $("#aiBase").value.trim(),
     ai_model: $("#aiModel").value.trim(),
@@ -744,8 +754,8 @@ async function sendAi(text) {
   const ctx = {
     dir: state.dir,
     total: state.tracks.length,
-    tagged: state.tracks.filter((t) => t.title && t.artist && t.album).length,
-    untagged: state.tracks.filter((t) => !(t.title && t.artist && t.album)).length,
+    tagged: state.tracks.filter((t) => t.title && t.artist).length,
+    untagged: state.tracks.filter((t) => !(t.title && t.artist)).length,
     threshold: state.threshold,
     selected: state.selected,
     selection_meta: state.detail ? {
@@ -881,6 +891,10 @@ function bindEvents() {
     state.t2sOutput = !state.t2sOutput;
     $("#swT2S").classList.toggle("on", state.t2sOutput);
   });
+  $("#swAi").addEventListener("click", () => {
+    state.aiAssist = !state.aiAssist;
+    $("#swAi").classList.toggle("on", state.aiAssist);
+  });
 
   $("#aiProvider").addEventListener("change", (e) => {
     const prev = AI_PRESETS[state.aiProvider] || {};
@@ -978,6 +992,8 @@ async function boot() {
     state.writeLyrics = s.write_lyrics !== false;
     state.skipTagged = s.skip_tagged === true;
     state.t2sOutput = !!s.t2s_output;
+    state.aiAssist = s.ai_assist !== false;
+    state.aiLimit = s.ai_limit ?? 30;
     state.autoLimit = s.auto_limit ?? 400;
     state.sources = s.sources || state.sources;
     state.aiProvider = s.ai_provider || "openai";

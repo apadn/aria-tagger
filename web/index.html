@@ -208,7 +208,7 @@
           <div class="switch" id="swLyrics"></div>
         </div>
         <div class="opt-row">
-          <div class="grow"><div class="ot">跳过已标记文件</div><div class="od">开启后，标题／艺术家／专辑齐全的文件会跳过；想重新刮削请关闭</div></div>
+          <div class="grow"><div class="ot">跳过已标记文件</div><div class="od">标题／艺术家齐全即跳过，专辑为空也算已标记（单曲常见）；想重新刮削请关闭</div></div>
           <div class="switch" id="swSkip"></div>
         </div>
         <div class="opt-row">
@@ -218,6 +218,10 @@
         <div class="opt-row">
           <div class="grow"><div class="ot">单次刮削上限</div><div class="od">一次自动刮削最多处理的文件数，0 表示不限</div></div>
           <input type="number" id="autoLimit" min="0" max="100000" step="100" style="width:26%" placeholder="400" />
+        </div>
+        <div class="opt-row">
+          <div class="grow"><div class="ot">AI 补全缺失信息</div><div class="od">匹配失败、低于阈值，或匹配成功但缺专辑／年份的曲目，交给下方模型处理一次；补不到就保留现状，同一文件不会重复调用</div></div>
+          <div class="switch on" id="swAi"></div>
         </div>
       </div>
     </div>

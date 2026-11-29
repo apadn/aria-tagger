@@ -1,4 +1,4 @@
-"""AI 辅助刮削：对搜不到或分数不够的曲目做二次识别。
+"""AI 辅助刮削：对搜不到、分数不够或缺字段的曲目做二次处理。
 
 流程：文件名 + 现有标签 + 已有候选 交给模型 → 模型判断真实标题/艺术家/专辑
 → 用修正后的信息重新搜索 → 命中且分数达标则返回该候选。
@@ -8,11 +8,13 @@
 2. pick：模型明确点名了已有候选，且置信度 ≥ 70；
 3. direct：完全搜不到，但模型能确定信息（置信度 ≥ 75），直接按模型结果写标签。
 
-任何一步都不确定时返回 None，调用方保持原有的 failed / review 语义。
+另有 fill_missing：候选已达标但缺专辑 / 年份时，只补这几个可选字段。
+任何一步都不确定时返回 None / 空 dict，调用方保持原有语义。
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from . import ai, sources
@@ -133,3 +135,60 @@ async def repair(path: str, info: dict, cands: list[dict], cfg: dict,
         }
 
     return None
+
+
+FILL_SYSTEM = """你是音乐元数据补全助手。已有一首本地音频的标题、艺术家、时长和搜索候选，只需补齐缺失的专辑名与发行年。
+
+只输出严格 JSON，不要 markdown，不要解释：
+{"album": "专辑名或空字符串", "year": "四位年份或空字符串", "confidence": 0 到 100 的整数}
+
+规则：
+- 只填你确定的信息，不确定就留空字符串，不要编造
+- 单曲、EP、现场专辑里本来没有独立专辑时，album 留空
+- year 只输出四位数字年份，不确定留空
+- 候选里已有可用的专辑名或年份时，可以直接采用
+"""
+
+
+async def fill_missing(path: str, info: dict, cand: dict, cands: list[dict], cfg: dict,
+                       fields: tuple[str, ...] = ("album", "year"),
+                       min_conf: int = 60) -> dict:
+    """补齐候选里缺失的可选字段（专辑 / 年份）。
+
+    只返回真正补到的字段；模型不确定或判断本来就没有专辑时返回空 dict，
+    调用方据此把文件标记为「已尽力」，避免下次重复调用。
+    """
+    need = [f for f in fields if not str(cand.get(f) or "").strip()]
+    if not need:
+        return {}
+    p = Path(path)
+    known = {k: cand.get(k) for k in ("title", "artist", "album", "year") if cand.get(k)}
+    user = (
+        f"文件名：{p.name}\n"
+        f"时长：{info.get('duration') or cand.get('duration') or 0} 秒\n"
+        f"已知信息：{json.dumps(known, ensure_ascii=False)}\n"
+        f"需要补全：{'、'.join(need)}\n"
+        f"搜索候选：\n{_fmt_cands(cands or [cand])}"
+    )
+    got = await ai.complete_json(FILL_SYSTEM, user, cfg)
+    if not got:
+        return {}
+    try:
+        conf = int(float(got.get("confidence") or 0))
+    except Exception:
+        conf = 0
+    if conf < min_conf:
+        return {}
+
+    out: dict = {}
+    for f in need:
+        val = str(got.get(f) or "").strip()
+        if not val:
+            continue
+        if f == "year":
+            m = re.search(r"(?:19|20)\d{2}", val)
+            if not m:
+                continue
+            val = m.group(0)
+        out[f] = val
+    return out

@@ -23,10 +23,11 @@ WEB = BASE / "web"
 DATA = Path(os.environ.get("ARIA_DATA_DIR") or (BASE / "data"))
 DATA.mkdir(parents=True, exist_ok=True)
 SETTINGS_FILE = DATA / "settings.json"
+REVIEWED_FILE = DATA / "reviewed.json"
 DEMO_DIR = DATA / "demo"
 MUSIC_DIR = Path(os.environ.get("ARIA_MUSIC_DIR", "/music"))
 IN_DOCKER = os.environ.get("ARIA_IN_DOCKER") == "1"
-VERSION = "1.2.3"
+VERSION = "1.2.5"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "roots": [],
@@ -37,6 +38,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "skip_tagged": False,
     "t2s_output": False,
     "auto_limit": 400,
+    "ai_assist": True,
+    "ai_limit": 30,
     "sources": ["kuwo", "netease", "itunes", "musicbrainz"],
     "ai_provider": "openai",
     "ai_base_url": "https://api.openai.com/v1",
@@ -110,6 +113,24 @@ def save_settings(patch: dict) -> dict:
     if current.get("last_dir") and not any(r.get("path") == current["last_dir"] for r in roots):
         current["last_dir"] = ""
     return _write_settings(current)
+
+
+def load_reviewed() -> dict:
+    """哪些文件已经让模型补过字段、当时缺什么，避免每次刮削重复调用。"""
+    if REVIEWED_FILE.exists():
+        try:
+            data = json.loads(REVIEWED_FILE.read_text("utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            pass
+    return {}
+
+
+def save_reviewed(data: dict) -> None:
+    try:
+        REVIEWED_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+    except Exception as exc:
+        print(f"[aria] 写入补全记录失败：{exc}")
 
 
 def public_settings(s: dict) -> dict:
@@ -341,7 +362,8 @@ def _resolve_files(req: AutoReq) -> list[str]:
         return paths[:limit] if limit else paths
     tracks = scraper.scan_dir(req.dir, recursive=True, limit=100000)
     if req.scope == "untagged":
-        tracks = [t for t in tracks if not (t["title"] and t["artist"] and t["album"])]
+        # 标题 + 艺术家齐全即已标记；专辑缺失不再算未标记
+        tracks = [t for t in tracks if not (t["title"] and t["artist"])]
     paths = [t["path"] for t in tracks]
     return paths[:limit] if limit else paths
 
@@ -352,6 +374,7 @@ async def post_auto(req: AutoReq):
     files = await asyncio.to_thread(_resolve_files, req)
     if not files:
         raise HTTPException(400, "没有可刮削的文件")
+    assist = bool(req.ai_assist) and _ai_ready(s)
     job = scraper.start_auto_scrape(
         files,
         threshold=req.threshold or s["threshold"],
@@ -360,9 +383,11 @@ async def post_auto(req: AutoReq):
         skip_tagged=req.skip_tagged,
         source_list=s.get("sources"),
         to_simplified=s.get("t2s_output", False),
-        ai_cfg=_ai_cfg(s) if req.ai_assist else None,
-        ai_assist=req.ai_assist,
+        ai_cfg=_ai_cfg(s) if assist else None,
+        ai_assist=assist,
         ai_limit=req.ai_limit,
+        reviewed=load_reviewed(),
+        reviewed_save=save_reviewed,
     )
     return job.snapshot()
 
@@ -404,6 +429,16 @@ def _ai_cfg(s: dict) -> dict:
         "ai_api_key": s.get("ai_api_key") or "",
         "ai_model": s.get("ai_model") or "",
     }
+
+
+def _ai_ready(s: dict) -> bool:
+    """模型是否可用：本地部署免 Key，云端必须有 Key。不可用时不写补全记录。"""
+    cfg = _ai_cfg(s)
+    if not ai.endpoint(cfg):
+        return False
+    if ai.is_local(cfg.get("ai_provider") or ""):
+        return True
+    return bool((cfg.get("ai_api_key") or "").strip())
 
 
 @app.post("/api/ai/test")
@@ -459,8 +494,8 @@ async def _execute_action(action: dict | None, ctx: dict, settings: dict) -> dic
 
     if kind == "auto_scrape":
         scope = action.get("scope", "untagged")
-        # AI 助手发起的刮削默认开启二次识别；模型显式给 false 才关闭
-        assist = bool(action.get("ai_assist", True))
+        # AI 助手发起的刮削默认开启兜底与补全；模型不可用时自动跳过
+        assist = bool(action.get("ai_assist", True)) and _ai_ready(settings)
         req = AutoReq(
             dir=ctx.get("dir") or "", scope="all" if scope == "all" else scope,
             paths=[ctx["selected"]] if scope == "selected" and ctx.get("selected") else [],
@@ -481,6 +516,8 @@ async def _execute_action(action: dict | None, ctx: dict, settings: dict) -> dic
             ai_cfg=_ai_cfg(settings) if assist else None,
             ai_assist=assist,
             ai_limit=req.ai_limit,
+            reviewed=load_reviewed(),
+            reviewed_save=save_reviewed,
         )
         return {"ok": True, "job": job.snapshot()}
 

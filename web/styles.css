@@ -244,6 +244,10 @@ table.rows tbody tr.sel:hover td { background: #dfeafc; }
 .badge.raw { background: #f0f0f3; color: var(--text-2); }
 .badge.err { background: var(--red-soft); color: var(--red); }
 
+/* 已标记但缺专辑：主标记下挂一行浅灰提示，不再算未标记 */
+.status-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.status-cell .miss { font-size: 9.5px; line-height: 1; color: var(--muted); padding-left: 8px; white-space: nowrap; }
+
 .score {
   display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums;
   font-size: 11.5px; color: var(--text-2);

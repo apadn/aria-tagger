@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 import uuid
 from pathlib import Path
@@ -13,6 +14,14 @@ from . import sources, tags as taglib
 
 JOBS: dict[str, "Job"] = {}
 DEFAULT_THRESHOLD = 85
+
+
+def _mtime(path: str) -> float:
+    """补全记录靠 mtime 绑定文件内容，文件被替换后才允许重新调用模型。"""
+    try:
+        return round(os.stat(path).st_mtime, 3)
+    except OSError:
+        return 0.0
 
 
 def scan_dir(path: str | Path, recursive: bool = True, limit: int = 3000) -> list[dict]:
@@ -190,12 +199,15 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                        skip_tagged: bool = True, source_list: list[str] | None = None,
                        apply: bool = True, to_simplified: bool = False,
                        ai_cfg: dict | None = None, ai_assist: bool = False,
-                       ai_limit: int = 30, ai_accept: int = 60) -> Job:
+                       ai_limit: int = 30, ai_accept: int = 60,
+                       reviewed: dict | None = None,
+                       reviewed_save: Callable[[dict], None] | None = None) -> Job:
     sem = asyncio.Semaphore(3)
     # AI 调用比搜索慢一个量级：单独限流并设名额，避免整库任务被拖死
     ai_sem = asyncio.Semaphore(2)
     quota = {"left": max(0, int(ai_limit)) if (ai_assist and ai_cfg) else 0}
     quota_lock = asyncio.Lock()
+    store = reviewed if reviewed is not None else {}
 
     async def ai_repair(path: str, info: dict, cands: list[dict]) -> dict | None:
         async with quota_lock:
@@ -209,12 +221,33 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
             except Exception:
                 return None
 
+    async def ai_fill(path: str, info: dict, cand: dict, cands: list[dict],
+                      fields: list[str]) -> dict:
+        async with quota_lock:
+            if quota["left"] <= 0:
+                return {}
+            quota["left"] -= 1
+        async with ai_sem:
+            try:
+                return await ai_scrape.fill_missing(path, info, cand, cands, ai_cfg,
+                                                    fields=tuple(fields))
+            except Exception:
+                return {}
+
+    def fill_tried(path: str, need: list[str]) -> bool:
+        """同一文件（mtime 未变）已经为同样的缺字段调用过模型，就不再重复调。"""
+        rec = store.get(path)
+        if not rec:
+            return False
+        return rec.get("mtime") == _mtime(path) and set(rec.get("missing") or []) == set(need)
+
     async def one(path: str) -> None:
         async with sem:
             name = Path(path).name
             try:
                 info = await asyncio.to_thread(taglib.read_tags, path)
-                if skip_tagged and info.get("title") and info.get("artist") and info.get("album"):
+                # 标题 + 艺术家齐全即视为已标记：专辑缺失（单曲）不再反复刮
+                if skip_tagged and info.get("title") and info.get("artist"):
                     job.skipped += 1
                     job.items.append({"path": path, "name": name, "state": "skipped",
                                       "score": 100, "title": info.get("title")})
@@ -258,18 +291,37 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                         "reason": f"置信度 {best['score']} 低于阈值 {threshold}",
                     })
                     return
+                # 达标但缺专辑 / 年份：交给模型补一次；补不到就记住，下次不再重复调用
+                # 文件里已有值的字段不算缺（候选为空但标签有值时不要重复补）
+                need: list[str] = []
+                if ai_assist and ai_cfg:
+                    need = [f for f in ("album", "year")
+                            if not str(best.get(f) or info.get(f) or "").strip()]
+                    if need and not fill_tried(path, need):
+                        extra = await ai_fill(path, info, best, cands, need)
+                        if extra:
+                            before = len(need)
+                            best.update(extra)
+                            need = [f for f in need if not str(best.get(f) or "").strip()]
+                            if len(need) < before:
+                                job.ai_fixed += 1
                 if apply:
                     info = await apply_candidate(path, best, write_cover=write_cover,
                                                  write_lyrics=write_lyrics,
                                                  to_simplified=to_simplified)
                     if info.get("has_lyrics"):
                         job.lyrics += 1
+                # 写标签会刷新 mtime，补全记录要在写入之后再登记
+                if need:
+                    store[path] = {"mtime": _mtime(path), "missing": need}
+                elif path in store:
+                    store.pop(path, None)
                 job.matched += 1
                 job.items.append({
                     "path": path, "name": name, "state": "matched", "score": best["score"],
                     "title": best["title"], "artist": best["artist"], "album": best["album"],
                     "source": best["source"], "applied": apply,
-                    "lyrics": bool(best.get("lyrics")),
+                    "lyrics": bool(best.get("lyrics")), "missing": need,
                 })
             except Exception as exc:
                 job.failed += 1
@@ -284,5 +336,10 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
     except Exception as exc:
         job.status = "error"
         job.message = str(exc)
+    if reviewed is not None and reviewed_save:
+        try:
+            reviewed_save(store)
+        except Exception:
+            pass
     job.message = job.message or f"完成 {job.done}/{job.total}"
     return job

@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 ACTION_DOC = """可用动作（只返回一个 action 对象）：
-- auto_scrape: 批量自动刮削。参数 scope: "all"|"untagged"|"selected", threshold: 60-100 整数, write_lyrics: bool, ai_assist: bool（默认 true）, ai_limit: 用 AI 修复的曲目上限（默认 30）
+- auto_scrape: 批量自动刮削。参数 scope: "all"|"untagged"|"selected", threshold: 60-100 整数, write_lyrics: bool, ai_assist: bool（默认 true，用于兜底识别与补齐缺失字段）, ai_limit: 用 AI 处理的曲目上限（默认 30）
 - scrape_one: 重新为单个文件搜索候选。参数 path: 文件绝对路径, query: 可选搜索词
 - apply_best: 把当前第一个候选写入标签。参数 path: 文件绝对路径, index: 候选序号(0 起)
 - fetch_lyrics: 为单个文件抓取并写入歌词。参数 path: 文件绝对路径
@@ -37,7 +37,7 @@ SYSTEM_PROMPT = f"""你是「Aria」音乐刮削器的 AI 助手，说话简洁�
 - 用户说“全部/所有/整个目录”时 scope=all；“没刮削的/未匹配的”时 scope=untagged；“选中的/这首”时 scope=selected。
 - 用户提到具体数字阈值时使用该值，否则省略 threshold。
 - 用户提到歌词时把 write_lyrics 设为 true。
-- 用户要求刮削时 ai_assist 保持 true：搜不到或分数不够的曲目交给模型二次识别，不要主动关掉。
+- 用户要求刮削时 ai_assist 保持 true：搜不到、分数不够或缺少专辑／年份的曲目交给模型补全，不要主动关掉。
 - 不确定用户意图时 action.type = "none"，并在 reply 里追问一句。
 """
 
