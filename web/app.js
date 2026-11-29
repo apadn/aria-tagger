@@ -70,6 +70,7 @@ const state = {
   es: null,
   chat: [],
   busy: false,
+  aiPaths: new Set(),
 };
 
 /* ------------------------------------------------------------ 视觉工具 */
@@ -177,11 +178,28 @@ function filteredTracks() {
   });
 }
 
+function syncAiCard() {
+  const el = $("#aiState");
+  if (!el) return;
+  const s = state.settings || {};
+  const ready = !!s.ai_ready;
+  const preset = AI_PRESETS[state.aiProvider] || {};
+  const local = preset && !preset.key;
+  el.className = "ai-state" + (ready ? " on" : " warn");
+  const label = el.querySelector("span");
+  if (label) {
+    label.textContent = ready
+      ? (local ? "本地模型已接入 · 参与定夺" : "模型已接入 · 参与定夺")
+      : (state.aiAssist ? "未配置模型 · 只做搜索" : "AI 参与已关闭");
+  }
+}
+
 function statusBadge(t) {
   if (t.error) return `<span class="badge err" title="${esc(t.error)}"><i></i>读取失败</span>`;
+  const ai = state.aiPaths.has(t.path) ? `<span class="ai-tag" title="这一首是模型从候选里定夺的">AI</span>` : "";
   if (t.title && t.artist) {
     const miss = !t.album ? `<span class="miss">缺专辑</span>` : "";
-    return `<span class="status-cell"><span class="badge ok"><i></i>已标记</span>${miss}</span>`;
+    return `<span class="status-cell"><span class="badge ok"><i></i>已标记</span>${miss}${ai}</span>`;
   }
   if (t.title || t.artist) return `<span class="badge warn"><i></i>待补全</span>`;
   return `<span class="badge raw"><i></i>未标记</span>`;
@@ -525,6 +543,11 @@ async function saveFields() {
 async function runAuto(scope = "all") {
   if (!state.dir) { toast("先选择一个目录", "err"); return; }
   if (scope === "selected" && !state.selected) { toast("先选择文件", "err"); return; }
+  if (!(state.settings && state.settings.ai_ready)) {
+    toast(state.aiAssist
+      ? "未配置模型：低于阈值的曲目只会留作待确认"
+      : "AI 参与已关闭：低于阈值的曲目只会留作待确认", "warn");
+  }
   const body = {
     dir: state.dir,
     scope,
@@ -558,6 +581,10 @@ function applyJobItems(job) {
   let changed = false;
   for (const item of job.items || []) {
     if (item.state !== "matched") continue;
+    if (item.ai) {
+      state.aiPaths.add(item.path);
+      changed = true;
+    }
     const t = state.tracks.find((x) => x.path === item.path);
     if (!t) continue;
     if (t.title !== item.title || t.album !== item.album) changed = true;
@@ -612,9 +639,12 @@ function updateJob(job) {
     if (job.review) bits.push(`待确认 ${job.review} 首`);
     if (job.failed) bits.push(`失败 ${job.failed} 首`);
     let title = bits.length ? `刮削完成 · ${bits.join(" · ")}` : "刮削完成";
-    // 有待确认但模型没启用时，说清楚为什么停在这里，不然只会觉得「没变化」
-    const noAi = !(state.settings && state.settings.ai_ready);
-    if (job.review && noAi) title += "（未启用 AI，需人工确认）";
+    // 说清楚模型到底有没有参与：没配置、调用过但没通过、还是根本没走到
+    const calls = job.ai_calls || 0;
+    if (job.review || job.failed) {
+      if (!job.ai_ready) title += "（未配置模型，需人工确认）";
+      else if (calls) title += `（模型复核 ${calls} 首未通过）`;
+    }
     $("#jobTitle").textContent = title;
     const hasBad = job.review || job.failed;
     const btn = $("#jobDetail");
@@ -743,6 +773,7 @@ async function saveSettings() {
     }
     renderRoots();
     $("#aiStatus").textContent = aiStatusText();
+    syncAiCard();
     closeSheets();
     toast("设置已保存");
   } catch (e) {
@@ -1039,6 +1070,7 @@ async function boot() {
     state.aiProvider = s.ai_provider || "openai";
     renderRoots();
     $("#aiStatus").textContent = aiStatusText();
+    syncAiCard();
     const roots = s.roots || [];
     // last_dir 必须仍在目录列表里，否则回退到第一个，避免加载已删除的目录
     const last = s.last_dir && roots.some((r) => r.path === s.last_dir) ? s.last_dir : "";

@@ -134,6 +134,17 @@ button { cursor: pointer; border: none; background: none; }
 .ai-card .row { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
 .ai-card .row svg { width: 14px; height: 14px; color: #5e5ce6; }
 .ai-card .hint { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.ai-state {
+  display: flex; align-items: center; gap: 5px; margin-top: 5px; padding-top: 6px;
+  border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--muted);
+}
+.ai-state i {
+  width: 5px; height: 5px; border-radius: 50%; background: #c7c7cc; flex: none;
+}
+.ai-state.on { color: var(--text-2); }
+.ai-state.on i { background: var(--green); box-shadow: 0 0 0 2.5px rgba(31, 157, 85, 0.14); }
+.ai-state.warn { color: #9a6a00; }
+.ai-state.warn i { background: #e0a400; box-shadow: 0 0 0 2.5px rgba(224, 164, 0, 0.14); }
 .kbd {
   display: inline-block; padding: 1px 5px; border-radius: 5px; font-family: var(--sans);
   font-size: 10px; background: rgba(0, 0, 0, 0.055); color: var(--text-2);
@@ -254,6 +265,12 @@ table.rows tbody tr.sel:hover td { background: #dfeafc; }
 /* 已标记但缺专辑：主标记下挂一行浅灰提示，不再算未标记 */
 .status-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .status-cell .miss { font-size: 9.5px; line-height: 1; color: var(--muted); padding-left: 8px; white-space: nowrap; }
+.ai-tag {
+  display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 4px;
+  font-size: 9px; font-weight: 600; line-height: 13px; letter-spacing: 0.02em;
+  color: #5e5ce6; background: rgba(94, 92, 230, 0.1);
+  border: 0.5px solid rgba(94, 92, 230, 0.18);
+}
 
 .score {
   display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums;
@@ -554,6 +571,7 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex; align-items: center; gap: 6px;
 }
 .toast.err { background: rgba(190, 20, 40, 0.94); }
+.toast.warn { background: rgba(150, 100, 0, 0.94); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-10px) scale(.96); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- misc */

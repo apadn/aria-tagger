@@ -162,6 +162,8 @@ class Job:
         self.skipped = 0
         self.lyrics = 0
         self.ai_fixed = 0
+        self.ai_calls = 0
+        self.ai_ready = False
         self.status = "running"
         self.started = time.time()
         self.items: list[dict] = []
@@ -172,7 +174,7 @@ class Job:
             "id": self.id, "kind": self.kind, "total": self.total, "done": self.done,
             "matched": self.matched, "failed": self.failed, "review": self.review,
             "skipped": self.skipped, "lyrics": self.lyrics,
-            "ai_fixed": self.ai_fixed,
+            "ai_fixed": self.ai_fixed, "ai_calls": self.ai_calls, "ai_ready": self.ai_ready,
             "status": self.status, "message": self.message,
             "elapsed": round(time.time() - self.started, 1),
             "items": self.items[-40:],
@@ -208,6 +210,7 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
     quota = {"left": max(0, int(ai_limit)) if (ai_assist and ai_cfg) else 0}
     quota_lock = asyncio.Lock()
     store = reviewed if reviewed is not None else {}
+    job.ai_ready = bool(ai_assist and ai_cfg)
 
     async def ai_repair(path: str, info: dict, cands: list[dict]) -> tuple[dict | None, dict]:
         """名额内调用模型复核：(可用候选, 复核报告)。"""
@@ -216,6 +219,7 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                 return None, {"called": False, "reason": "AI 复核名额已用完"}
             quota["left"] -= 1
         async with ai_sem:
+            job.ai_calls += 1
             try:
                 return await ai_scrape.repair(path, info, cands, ai_cfg, source_list,
                                               accept=ai_accept)
@@ -229,6 +233,7 @@ async def _auto_worker(job: Job, files: list[str], *, threshold: int = DEFAULT_T
                 return {}
             quota["left"] -= 1
         async with ai_sem:
+            job.ai_calls += 1
             try:
                 return await ai_scrape.fill_missing(path, info, cand, cands, ai_cfg,
                                                     fields=tuple(fields))
