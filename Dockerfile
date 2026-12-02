@@ -4,9 +4,11 @@
 
 ARG BASE_IMAGE=python:3.11-slim
 ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG APP_VERSION=1.2.10
 FROM ${BASE_IMAGE}
 
 ARG PIP_INDEX_URL
+ARG APP_VERSION
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -39,7 +41,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 LABEL org.opencontainers.image.title="Aria Music Tagger" \
       org.opencontainers.image.description="苹果风本地音乐刮削器：元数据 / 封面 / 歌词，多源匹配 + AI 助手" \
-      org.opencontainers.image.version="1.2.0" \
-      org.opencontainers.image.source="https://github.com/local/aria-tagger"
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.source="https://github.com/apadn/aria-tagger"
 
 CMD ["python", "server.py"]
